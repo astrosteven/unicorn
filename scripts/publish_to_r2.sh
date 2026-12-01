@@ -71,8 +71,19 @@ RCLONE=(rclone --transfers 16 --checkers 32 --fast-list --s3-chunk-size 64M
 # indexes (cards manifest/idx, fitsgl.json, per-band manifest.json) and prunes stale keys. A
 # reader therefore never sees a NEW index that points into OLD .bin/.fits.fz bytes mid-upload.
 r2sync() {
-  "${RCLONE[@]}" copy "$1" "$2" --exclude '*.json' --exclude '*.json.gz'
+  "${RCLONE[@]}" copy "$1" "$2" --exclude '*.json' --exclude '*.json.gz' &&
   "${RCLONE[@]}" sync "$1" "$2"
+}
+
+# retry3 CMD… — Corral's network blips (TLS handshake timeout, connection reset) outlast rclone's
+# own quick retries; re-run the whole step up to 3× a minute apart before calling it a failure.
+retry3() {
+  local i
+  for i in 1 2 3; do
+    "$@" && return 0
+    [ "$i" -lt 3 ] && { echo "  .. attempt $i failed; retrying in ${RETRY_SLEEP:-60}s: ${*: -1}"; sleep "${RETRY_SLEEP:-60}"; }
+  done
+  return 1
 }
 
 want_field() {   # $1=field ; no filter args ⇒ all
@@ -88,7 +99,7 @@ sync_cards_corral() {
     d=$(pfx_to_dir "$pfx"); fld=$(pfx_to_field "$pfx")
     want_field "$fld" || continue
     echo "  [$fld]  corral:Legacy/$d/web/cards"
-    r2sync ":http:/unicorn/Catalogs/Legacy/${d}/web/cards" \
+    retry3 r2sync ":http:/unicorn/Catalogs/Legacy/${d}/web/cards" \
       "${R2_REMOTE}:${R2_BUCKET}/Catalogs/Legacy/${d}/web/cards"
   done
 }
@@ -148,7 +159,7 @@ sync_fitsgl() {
     for pfx in $ALL_PREFIXES; do
       fld=$(pfx_to_field "$pfx"); want_field "$fld" || continue
       echo "  [$fld]  corral:fitsgl/$pfx"
-      if ! cfg=$(curl -fsS --retry 5 --retry-delay 10 --max-time 300 "$CORRAL_HOST/unicorn/fitsgl/$pfx/fitsgl.json"); then
+      if ! cfg=$(curl -fsS --retry 5 --retry-all-errors --retry-delay 20 --max-time 300 "$CORRAL_HOST/unicorn/fitsgl/$pfx/fitsgl.json"); then
         echo "  !! [$fld] could not fetch fitsgl.json — skipping field"; fail=1; continue
       fi
       if ! dirs=$(printf '%s' "$cfg" | python3 -c 'import json,sys
@@ -157,9 +168,9 @@ for d in sorted({t.split("/")[0] for b in json.load(sys.stdin)["dataset"]["bands
         echo "  !! [$fld] no band dirs parsed from fitsgl.json — skipping field"; fail=1; continue
       fi
       for b in $dirs; do
-        r2sync ":http:/unicorn/fitsgl/${pfx}/${b}" "${R2_REMOTE}:${R2_BUCKET}/fitsgl/${pfx}/${b}" || fail=1
+        retry3 r2sync ":http:/unicorn/fitsgl/${pfx}/${b}" "${R2_REMOTE}:${R2_BUCKET}/fitsgl/${pfx}/${b}" || fail=1
       done
-      "${RCLONE[@]}" copyto ":http:/unicorn/fitsgl/${pfx}/fitsgl.json" "${R2_REMOTE}:${R2_BUCKET}/fitsgl/${pfx}/fitsgl.json" || fail=1
+      retry3 "${RCLONE[@]}" copyto ":http:/unicorn/fitsgl/${pfx}/fitsgl.json" "${R2_REMOTE}:${R2_BUCKET}/fitsgl/${pfx}/fitsgl.json" || fail=1
     done
     [ "$fail" = 0 ] || { echo "  !! some fitsgl fields/bands failed (see above)"; exit 1; }
     return
