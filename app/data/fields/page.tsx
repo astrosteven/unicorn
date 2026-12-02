@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import { CATALOG_NOTES, fieldOf, groupCatalogs } from "@/lib/fieldGroups";
 
 // Bare pan/zoom fitsgl color viewer (replaces the DSS/Aladin preview). It touches WebGL on
 // import, so load it client-only (ssr:false) like the Explore map.
@@ -13,7 +14,7 @@ const FIELDS = [
   {
     id: "ceers",
     name: "CEERS",
-    full: "Cosmic Evolution Early Release Science — Extended Groth Strip (single-tile reduction)",
+    full: "Cosmic Evolution Early Release Science — the CEERS region of the EGS (single-tile reduction)",
     ra: 214.825,
     dec: 52.825,
     fov: 0.25,
@@ -26,7 +27,7 @@ const FIELDS = [
   {
     id: "egs",
     name: "EGS",
-    full: "Extended Groth Strip — tiled reduction",
+    full: "Extended Groth Strip — full-field catalog",
     ra: 214.825,
     dec: 52.825,
     fov: 0.25,
@@ -34,7 +35,7 @@ const FIELDS = [
     imaging: "JWST NIRCam + HST ACS/WFC3",
     filters: ["F435W","F606W","F814W","F090W","F115W","F140M","F150W","F162M","F182M","F200W","F210M","F250M","F277W","F300M","F335M","F356W","F360M","F410M","F430M","F444W","F460M","F470N","F480M","F098M","F105W","F125W","F140W","F160W"],
     program: "CEERS (ERS 1345), MINERVA (GO 7814), SPAM (GO 8559)",
-    notes: "Custom UNICORN tiled reduction (NE + SW)",
+    notes: "Custom UNICORN reduction, two tiles (NE + SW) merged into one catalog",
   },
   {
     id: "goods-s",
@@ -117,7 +118,7 @@ const FIELDS = [
   {
     id: "cosmos",
     name: "COSMOS",
-    full: "Cosmic Evolution Survey",
+    full: "Cosmic Evolution Survey — full-field catalog",
     ra: 150.119,
     dec: 2.206,
     fov: 0.35,
@@ -125,7 +126,7 @@ const FIELDS = [
     imaging: "JWST NIRCam + HST ACS/WFC3",
     filters: ["F435W","F606W","F814W","F090W","F098M","F115W","F140M","F150W","F162M","F182M","F200W","F210M","F250M","F277W","F300M","F335M","F356W","F360M","F410M","F430M","F444W","F460M","F480M"],
     program: "COSMOS-Web (GO 1727), COSMOS-3D (GO 5893)",
-    notes: "Custom UNICORN reduction",
+    notes: "Custom UNICORN reduction, 20 tiles merged into one catalog",
   },
 ];
 
@@ -135,9 +136,14 @@ const FIELD_COLORS = [
   "#4a3a8a","#ef9fcd","#ffb3d9","#b07cc6","#d48ec9",
 ];
 
+const prefixOf = (f: { id: string }) => f.id.replace(/-/g, "");
+const GROUPED = groupCatalogs(FIELDS, prefixOf);
+
 export default function FieldsPage() {
-  const [selected, setSelected] = useState(FIELDS[0].id);
+  const [selected, setSelected] = useState("egs");
   const field = FIELDS.find(f => f.id === selected)!;
+  const note = CATALOG_NOTES[prefixOf(field)];
+  const parent = fieldOf(prefixOf(field));
 
   return (
     <main style={{ padding: "3rem 2rem", maxWidth: "1100px", margin: "0 auto" }}>
@@ -148,7 +154,9 @@ export default function FieldsPage() {
           Survey Fields
         </h1>
         <p style={{ color: "var(--text-muted)", fontSize: "0.95rem" }}>
-          UNICORN covers nine JWST fields. Select a field to view its sky coverage and properties.
+          UNICORN covers six JWST survey fields with nine catalogs. In EGS, COSMOS and GOODS-S, a
+          full-field catalog is joined by a separately reduced catalog of a sub-region (CEERS,
+          PRIMER-COSMOS, NGDEEP). Select a catalog to view its sky coverage and properties.
         </p>
       </div>
 
@@ -156,7 +164,12 @@ export default function FieldsPage() {
 
         {/* Field list */}
         <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-          {FIELDS.map((f, i) => (
+          {GROUPED.map(g => (
+            <div key={g.field} style={{ display: "flex", flexDirection: "column", gap: "6px", marginBottom: "8px" }}>
+              <div className="mono" style={{ fontSize: "0.66rem", letterSpacing: "0.14em", color: "var(--text-dim)", padding: "0 2px", textTransform: "uppercase" }}>
+                {g.field} field
+              </div>
+          {g.items.map(f => { const i = FIELDS.indexOf(f); const n = CATALOG_NOTES[prefixOf(f)]; return (
             <button
               key={f.id}
               onClick={() => setSelected(f.id)}
@@ -182,8 +195,11 @@ export default function FieldsPage() {
               </div>
               <div style={{ fontSize: "0.72rem", color: "var(--text-dim)", marginTop: "2px" }}>
                 {f.area}
+                {n?.within ? ` · within ${n.within}` : g.items.length > 1 ? " · full field" : ""}
               </div>
             </button>
+          ); })}
+            </div>
           ))}
         </div>
 
@@ -198,10 +214,24 @@ export default function FieldsPage() {
           {/* Metadata grid */}
           <div className="card" style={{ padding: "1.25rem" }}>
             <div style={{ marginBottom: "1rem" }}>
+              {parent && (
+                <div className="mono" style={{ fontSize: "0.68rem", letterSpacing: "0.12em", color: "var(--text-dim)", marginBottom: "4px", textTransform: "uppercase" }}>
+                  {parent} field › {field.name}
+                </div>
+              )}
               <h2 style={{ fontFamily: "var(--serif)", fontSize: "1.35rem", fontWeight: 600, letterSpacing: "-0.015em", color: "var(--accent)", marginBottom: "4px" }}>
                 {field.name}
               </h2>
               <p style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>{field.full}</p>
+              {note?.about && (
+                <div style={{
+                  marginTop: "0.85rem", padding: "0.7rem 0.9rem", borderRadius: "6px",
+                  background: "rgba(176,124,198,0.08)", border: "1px solid var(--border)",
+                  borderLeft: "3px solid var(--accent)", fontSize: "0.83rem", lineHeight: 1.5, color: "var(--text)",
+                }}>
+                  {note.about}
+                </div>
+              )}
             </div>
 
             <div style={{

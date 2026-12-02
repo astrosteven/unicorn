@@ -5,7 +5,8 @@ import { createRoot } from "react-dom/client";
 import { useRouter } from "next/navigation";
 import JSZip from "jszip";
 import { FITSGL_BASE, CAMPFIRE_TRILOGY } from "@/app/data/_card/FitsglCutout";
-import { loadFitsglWithFallback } from "@/lib/fitsglSource";  // fields with a fitsgl map + campfire stretch
+import { loadFitsglWithFallback } from "@/lib/fitsglSource";
+import { CATALOG_NOTES, groupCatalogs } from "@/lib/fieldGroups";  // fields with a fitsgl map + campfire stretch
 import ScatterPlot from "./ScatterPlot";  // interactive SVG scatter of the matched set (Plot view)
 import { fetchStamp, type StampResult } from "@/lib/photometry";  // live FITS cutouts (Worker /stamp) for the card download
 import { precacheStamp, fetchFitsglStamp, fitsglStampAvailable } from "@/lib/fitsglStamp";  // fitsgl-tile stamps + prefetch
@@ -1953,8 +1954,10 @@ export default function SearchPage() {
                 <select value={uploadRawField} onChange={e => setUploadRawField(e.target.value)}
                   style={{ background: "var(--bg)", border: "1px solid var(--border-bright)", borderRadius: 4,
                     padding: "7px 10px", color: "var(--text)", fontSize: "0.82rem", fontFamily: "'Space Mono', monospace", cursor: "pointer" }}>
-                  {SEARCH_FIELDS.filter(f => f.available && FITSGL_BASE[f.field]).map(f => (
-                    <option key={f.field} value={f.field}>{f.field}</option>
+                  {groupCatalogs(SEARCH_FIELDS.filter(f => f.available && FITSGL_BASE[f.field]), f => f.prefix).map(g => (
+                    <optgroup key={g.field} label={`${g.field} field`}>
+                      {g.items.map(f => <option key={f.field} value={f.field}>{fieldOptionLabel(f.field, f.prefix)}</option>)}
+                    </optgroup>
                   ))}
                 </select>
               </div>
@@ -2600,6 +2603,12 @@ function DownloadControls({ resolveRows, count, note }: {
   );
 }
 
+// Dropdown label: the catalog name, plus "(within X)" for a sub-region catalog so overlap is visible.
+function fieldOptionLabel(name: string, prefix: string): string {
+  const w = CATALOG_NOTES[prefix]?.within;
+  return w ? `${name} (within ${w})` : name;
+}
+
 function FieldSelect({ value, onChange, includeAll }: { value: string; onChange: (v: string) => void; includeAll: boolean }) {
   const avail = SEARCH_FIELDS.filter(f => f.available);
   return (
@@ -2613,7 +2622,11 @@ function FieldSelect({ value, onChange, includeAll }: { value: string; onChange:
         fontSize: "0.9rem", fontFamily: "'Space Mono', monospace", outline: "none", cursor: "pointer",
       }}>
         {includeAll && <option value="all">All fields</option>}
-        {avail.map(f => <option key={f.field} value={f.field}>{f.field}</option>)}
+        {groupCatalogs(avail, f => f.prefix).map(g => (
+          <optgroup key={g.field} label={`${g.field} field`}>
+            {g.items.map(f => <option key={f.field} value={f.field}>{fieldOptionLabel(f.field, f.prefix)}</option>)}
+          </optgroup>
+        ))}
       </select>
     </div>
   );

@@ -1,4 +1,5 @@
 "use client";
+import { CATALOG_NOTES, groupCatalogs } from "@/lib/fieldGroups";
 import { useState, useEffect } from "react";
 
 const BASE_URL = "https://web.corral.tacc.utexas.edu/unicorn/Catalogs";  // public Corral HTTPS root (catalog data)
@@ -409,9 +410,19 @@ export default function CatalogsPage() {
             PER-FIELD CATALOGS
           </span>
         </div>
+        <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", margin: "-0.75rem 0 1.25rem", lineHeight: 1.5 }}>
+          Grouped by sky field. In EGS, COSMOS and GOODS-S, the full-field catalog also covers the
+          sub-region catalog listed beneath it (CEERS, PRIMER-COSMOS, NGDEEP), so most of those sources
+          appear in both catalogs with different IDs. Open a catalog for which one to use.
+        </p>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-          {FIELDS.map(field => {
+          {groupCatalogs(FIELDS, f => f.prefix).map(g => (
+          <div key={g.field} style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "10px" }}>
+            <div className="mono" style={{ fontSize: "0.68rem", letterSpacing: "0.14em", color: "var(--text-dim)", textTransform: "uppercase", padding: "0 2px" }}>
+              {g.field} field
+            </div>
+          {g.items.map(field => {
             const isOpen = openField === field.id;
             const files = fieldFiles(field);
             return (
@@ -463,6 +474,11 @@ export default function CatalogsPage() {
                     }}>
                       {field.available ? `v${field.version}` : "COMING SOON"}
                     </span>
+                    {CATALOG_NOTES[field.prefix]?.tag && (
+                      <span style={{ fontSize: "0.74rem", color: "var(--text-dim)" }}>
+                        {CATALOG_NOTES[field.prefix]!.tag}
+                      </span>
+                    )}
                   </div>
                   <span style={{
                     color: "var(--text-dim)",
@@ -481,6 +497,15 @@ export default function CatalogsPage() {
                     borderTop: "1px solid var(--border)",
                     padding: "0.5rem 0",
                   }}>
+                    {CATALOG_NOTES[field.prefix]?.about && (
+                      <div style={{
+                        margin: "0.5rem 1.25rem 0.75rem", padding: "0.65rem 0.9rem", borderRadius: "6px",
+                        background: "rgba(176,124,198,0.08)", border: "1px solid var(--border)",
+                        borderLeft: "3px solid var(--accent)", fontSize: "0.82rem", lineHeight: 1.5, color: "var(--text)",
+                      }}>
+                        {CATALOG_NOTES[field.prefix]!.about}
+                      </div>
+                    )}
                     {field.programs && field.programs.length > 0 && (
                       <div style={{
                         display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px",
@@ -541,6 +566,8 @@ export default function CatalogsPage() {
               </div>
             );
           })}
+          </div>
+          ))}
         </div>
       </section>
 
