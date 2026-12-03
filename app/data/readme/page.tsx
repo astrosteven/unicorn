@@ -112,7 +112,7 @@ export default function ReadmePage() {
       {/* ------------------------------------------------------------------ */}
       <SectionRule label="FIELDS IN THIS RELEASE" />
       <P>
-        The v0.99 release spans <b style={{ color: "var(--text)" }}>{FIELDS.length} fields</b> and{" "}
+        The current release spans <b style={{ color: "var(--text)" }}>{FIELDS.length} fields</b> and{" "}
         <b style={{ color: "var(--text)" }}>{TOTAL_SOURCES.toLocaleString()} sources</b> in total.
         Version and source counts are the live values from the site registry — this table is rendered from
         that registry, so it stays current automatically as fields are re-run. All fields listed are
@@ -161,8 +161,7 @@ export default function ReadmePage() {
         [<C key="d">{"<field>_5sig-depths_v<ver>.txt"}</C>, "estimated 5σ point-source depths per filter, per depth tier (99 = no valid data in that tier)."],
         [<C key="f">Flags/</C>, <><C>{"<field>_detectionflags_v<ver>.fits"}</C> and <C>{"<field>_selectionflags_v<ver>.fits"}</C>.</>],
         [<C key="s">{"<field>_selected_v<ver>.fits"}</C>, "the ready-made “UNICORN-selected” high-z sample (see below)."],
-        [<span key="pz" style={{ color: "var(--text)" }}>Photo-z runs</span>, <>five directories, each with one 4-extension FITS file: <C>Photoz/</C>, <C>Photoz_Circles/</C>, <C>Photoz_eelg/</C>, <C>Photoz_BBonly/</C>, <C>Photoz_WFC3/</C>.</>],
-        [<C key="t">{"<field>_v<ver>.tar.gz"}</C>, <>bundles everything above <i>except</i> the large shared template files. <b style={{ color: "var(--text)" }}>Most users should start here.</b></>],
+        [<span key="pz" style={{ color: "var(--text)" }}>Photo-z runs</span>, <>one directory per run, each with one 4-extension FITS file: <C>Photoz/</C>, <C>Photoz_Circles/</C>, <C>Photoz_eelg/</C>, <C>Photoz_lrd/</C>, <C>Photoz_BBonly/</C>, and <C>Photoz_WFC3/</C> (fields with HST WFC3 imaging).</>],
         [<span key="tb" style={{ color: "var(--text)" }}>Shared template bases</span>, <>(once per project, not per field): <C>unicorn_templates_fiducial.fits</C>, <C>unicorn_templates_eelg.fits</C>, <C>unicorn_templates_lrd.fits</C>.</>],
       ]} />
 
@@ -369,6 +368,7 @@ export default function ReadmePage() {
         [<C key="v95">v0.95–v0.97</C>, "photo-z outputs consolidated into a single 4-ext FITS per run; shared template bases; D_APER moved to photom ext 2; added EELG and BBonly runs + EELG recovery branch; added spec-z / source-of-interest / MABS_1500 / BETA columns; multi-tile support with tile-provenance columns."],
         [<C key="v98">v0.98</C>, "file prefix standardized (e.g. ceers_*); CEERS/EGS/A2744 live; COSMOS being re-run as a tiled reduction."],
         [<C key="v99">v0.99</C>, "all nine fields live on refreshed imaging; added the F470N narrow band to CEERS + EGS; EGS gained HST WFC3 photometry; COSMOS completed as a full tiled reduction; full-band color cutouts (fitsgl) for every field."],
+        [<C key="v10">v1.0</C>, "available Dec 3rd, 2026. Includes improved astrometry in NIRCam images, and more accurate flux uncertainties. v0.99 still available."],
       ]} />
 
     </main>

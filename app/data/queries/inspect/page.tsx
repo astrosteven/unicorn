@@ -10,7 +10,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, type SavedQuery, type InspectDecision } from "@/lib/supabase";
-import { SEARCH_FIELDS, loadField, loadDb, fetchObject, cachedIndex, type SourceResult } from "@/app/data/_card/objectCard";
+import { SEARCH_FIELDS, loadField, loadDb, fetchObject, cachedIndex, translateIds, type SourceResult } from "@/app/data/_card/objectCard";
+import { savedVersionFor } from "@/lib/catalogVersion";
 import { InspectCard } from "@/app/data/inspect/page";
 
 type Row = {
@@ -122,6 +123,7 @@ function Inner() {
   const [xmOpen, setXmOpen] = useState(false);
   const [xm, setXm] = useState<XmResult | null>(null);
   const [xmFilter, setXmFilter] = useState<"all" | "in" | "out">("all");
+  const [xlateNote, setXlateNote] = useState<string | null>(null);   // cross-release id translation summary
 
   // Load the saved query, build the queue, resume prior decisions, then enrich rows with
   // ra/dec/za/M_UV/M* (from each field's index + db sidecar) so the table can sort on them.
@@ -143,6 +145,34 @@ function Inner() {
       for (const d of (dec ?? []) as { field: string; obj_id: number; decision: InspectDecision; notes: string | null }[])
         m.set(`${d.field}:${d.obj_id}`, { decision: d.decision, notes: d.notes ?? "" });
       for (const r of base) { const x = m.get(rowKey(r)); if (x) { r.decision = x.decision; r.notes = x.notes; } }
+      // 2026-12-03: ids are release-specific. A query saved on another release of a field (e.g. v0.99
+      // before v1.0 went live) is translated to the served release by position (≤0.5″); decisions made
+      // before the translation ride along, and decisions saved since (on the new ids) take precedence.
+      const cv = (data as SavedQuery).catalog_version;
+      const notes: string[] = [];
+      const savedKeys = new Set(base.map(rowKey));   // keys of the ids as saved (old-release decisions)
+      for (const f of [...new Set(base.map(r => r.field))]) {
+        const fc = SEARCH_FIELDS.find(x => x.field === f);
+        const from = savedVersionFor(cv, f);
+        if (!fc || from === fc.version) continue;
+        const ids = base.filter(r => r.field === f).map(r => r.id);
+        const tr = await translateIds(fc, from, ids).catch(() => null);
+        if (cancel) return;
+        if (!tr) { notes.push(`${f}: could not translate v${from} ids`); continue; }
+        let lost = 0;
+        for (const r of base) if (r.field === f) {
+          const nid = tr.get(r.id);
+          if (nid == null) { lost++; r.id = -1; } else r.id = nid;
+        }
+        notes.push(`${f}: saved on v${from}, ${(ids.length - lost).toLocaleString()} matched to v${fc.version} by position${lost ? `, ${lost.toLocaleString()} with no v${fc.version} counterpart (dropped)` : ""}`);
+      }
+      for (let i = base.length - 1; i >= 0; i--) if (base[i].id === -1) base.splice(i, 1);
+      if (notes.length) for (const r of base) {
+        const k = rowKey(r);
+        if (savedKeys.has(k)) continue;            // that key is an old-release id of another object
+        const x = m.get(k); if (x) { r.decision = x.decision; r.notes = x.notes; }
+      }
+      setXlateNote(notes.length ? notes.join(" · ") : null);
       setRows(base);                             // show fast (field/id/decision)…
       if (base.length) setSelKey(rowKey(base[0]));
       // …then enrich with sortable quantities from each field's index + db.
@@ -292,11 +322,16 @@ function Inner() {
             <>  ·  <Link href={`/data/search?q=${encodeURIComponent(query.where_expr)}`} title="Open this query in Search to edit or re-run it"
               style={{ color: "var(--accent)", textDecoration: "none" }}>↻ open in Search</Link></>
           )}
-          {query && <>  ·  v{query.catalog_version} · {(query.n_results ?? 0).toLocaleString()} sources</>}
+          {query && <>  ·  saved on v{query.catalog_version} · {(query.n_results ?? 0).toLocaleString()} sources</>}
           {prog && <>  ·  inspected {prog.total}/{rows!.length}  (<span style={{ color: "var(--green)" }}>{prog.keep}k</span>/<span style={{ color: "var(--amber)" }}>{prog.undecided}u</span>/<span style={{ color: "var(--red)" }}>{prog.remove}r</span>)</>}
           {"  ·  "}
           <button onClick={exportCsv} className="mono" style={{ background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontSize: "0.72rem", padding: 0 }}>↓ export CSV</button>
         </span>
+        {xlateNote && (
+          <div className="mono" style={{ fontSize: "0.7rem", color: "var(--amber)", marginTop: "4px" }}>
+            Object ids differ between releases — {xlateNote}.
+          </div>
+        )}
       </div>
       <p className="mono" style={{ fontSize: "0.68rem", color: "var(--text-dim)", marginBottom: "12px" }}>
         private workspace — these decisions never change the catalog · keys: k keep · u undecided · r remove · n reset · ↑/↓ nav

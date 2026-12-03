@@ -108,7 +108,28 @@ export type LabelRec = {
   // Display columns embedded by make_labels.py so the "By Name" results render without loading the
   // full field index (see the name branch in search/page.tsx). Absent on just-added user labels.
   za?: number; m444?: number; zspec?: number; selected?: number;
+  /** 2026-12-03: `id` (+ display columns) are v0.99; `rel[ver]` = the same object in a later release
+   *  (nearest within 1.0″, built from the committed indexes). Absent → not in that release. */
+  rel?: Record<string, { id: number; sep?: number; za?: number | null; m444?: number | null; zspec?: number | null; selected?: number | null }>;
 };
+
+// Object ids differ between releases: put each label on the object of the release its field is
+// served at. Static labels carry per-release ids (`rel`); pre-v1.0 user labels are mapped through
+// labels.json `user_remap` ("field:v0.99id" -> {ver: id}). A label with no match in the served
+// release is dropped (better no name than a name on the wrong source).
+function labelForRelease(l: LabelRec, remap: Record<string, Record<string, number | null>> | undefined, isUser: boolean): LabelRec | null {
+  const ver = fieldReleaseVersion(l.field);
+  if (ver === "0.99") return l;
+  if (isUser) {
+    const m = remap?.[`${l.field}:${l.id}`];
+    if (!m) return l;                 // added after v1.0 went live: already a current-release id
+    const nid = m[ver];
+    return nid == null ? null : { ...l, id: nid };
+  }
+  const r = l.rel?.[ver];
+  if (!r) return null;
+  return { ...l, id: r.id, za: r.za ?? undefined, m444: r.m444 ?? undefined, zspec: r.zspec ?? undefined, selected: r.selected ?? undefined };
+}
 
 // Build the "why not selected" breakdown for object at index position `pos`.
 export function selFailFromIndex(idx: FieldIndex, pos: number): SourceResult["selFail"] | undefined {
@@ -628,9 +649,11 @@ export async function loadLabels(): Promise<LabelRec[]> {
   _labelsPromise = (async () => {
     // Static curated labels first (never let a Supabase hiccup drop them).
     let statics: LabelRec[] = [];
+    let userRemap: Record<string, Record<string, number | null>> | undefined;
     try {
       const data = await fetchJsonMaybeGz(`${INDEX_BASE}/labels.json`);
       statics = (Array.isArray(data) ? data : data?.labels ?? []) as LabelRec[];
+      userRemap = Array.isArray(data) ? undefined : data?.user_remap;
     } catch { /* static labels absent — carry on with just the Supabase ones */ }
     // Community submissions from Supabase (public SELECT). Map each row to LabelRec shape.
     let submitted: LabelRec[] = [];
@@ -642,7 +665,10 @@ export async function loadLabels(): Promise<LabelRec[]> {
         ra: r.ra ?? undefined, dec: r.dec ?? undefined, reference: r.reference ?? undefined,
       }));
     } catch { /* Supabase unreachable — serve just the static labels */ }
-    const all = [...statics, ...submitted];
+    const all = [
+      ...statics.map(l => labelForRelease(l, userRemap, false)),
+      ...submitted.map(l => labelForRelease(l, userRemap, true)),
+    ].filter((l): l is LabelRec => l != null);
     return SITE_FIELDS ? all.filter(l => SITE_FIELDS!.has(l.field)) : all;   // SPAM: CEERS names only
   })();
   _labelsCache = await _labelsPromise;
@@ -662,6 +688,51 @@ export function labelFor(field: string, id: number): LabelRec | undefined {
 // the selection-failure breakdown to a freshly-fetched object).
 export function cachedIndex(field: string): FieldIndex | undefined {
   return _indexCache[field];
+}
+
+// ---- cross-release id translation (saved queries) ---------------------------------------------
+// Object ids differ between releases. Map ids saved against release `fromVersion` of a field to the
+// release it is served at now, by position: each old id's RA/Dec (from that release's committed
+// index) → the nearest current object within `tolArcsec`. null = no counterpart. Old indexes are
+// fetched raw (id/ra/dec only) and cached separately from the served-index cache.
+const _oldPos: Record<string, Promise<Map<number, [number, number]>>> = {};
+export async function translateIds(fc: FieldConfig, fromVersion: string, ids: number[], tolArcsec = 0.5): Promise<Map<number, number | null>> {
+  const out = new Map<number, number | null>();
+  if (fromVersion === fc.version) { for (const id of ids) out.set(id, id); return out; }
+  const key = `${fc.prefix}@${fromVersion}`;
+  _oldPos[key] ??= (async () => {
+    const d = await fetchJsonMaybeGz(`${INDEX_BASE}/${fc.prefix}_search_v${fromVersion}.json`);
+    const m = new Map<number, [number, number]>();
+    for (let i = 0; i < d.id.length; i++) m.set(Number(d.id[i]), [d.ra[i], d.dec[i]]);
+    return m;
+  })();
+  const old = await _oldPos[key];
+  await loadField(fc);
+  const idx = _indexCache[fc.field];
+  if (!idx) { for (const id of ids) out.set(id, null); return out; }
+  // 1″ grid of the current index (RA scaled by cos δ), then search the 3×3 neighbourhood.
+  const cell = 1 / 3600, dec0 = idx.dec.length ? idx.dec[0] : 0, cosd = Math.cos((dec0 * Math.PI) / 180) || 1;
+  const grid = new Map<string, number[]>();
+  for (let i = 0; i < idx.n; i++) {
+    const k = `${Math.floor((idx.ra[i] * cosd) / cell)},${Math.floor(idx.dec[i] / cell)}`;
+    (grid.get(k) ?? grid.set(k, []).get(k)!).push(i);
+  }
+  const tol = tolArcsec / 3600;
+  for (const id of ids) {
+    const p = old.get(id);
+    if (!p) { out.set(id, null); continue; }
+    const gx = Math.floor((p[0] * cosd) / cell), gy = Math.floor(p[1] / cell);
+    let best = -1, bd = Infinity;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      for (const i of grid.get(`${gx + dx},${gy + dy}`) ?? []) {
+        const ddx = (idx.ra[i] - p[0]) * Math.cos((p[1] * Math.PI) / 180), ddy = idx.dec[i] - p[1];
+        const d2 = ddx * ddx + ddy * ddy;
+        if (d2 < bd) { bd = d2; best = i; }
+      }
+    }
+    out.set(id, best >= 0 && Math.sqrt(bd) <= tol ? idx.id[best] : null);
+  }
+  return out;
 }
 
 // ---- packed cards -----------------------------------------------------------

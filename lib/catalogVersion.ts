@@ -35,3 +35,24 @@ const _ACTIVE_VERSION = activeCatalogVersion();
 export function fieldReleaseVersion(field: string): string {
   return _ACTIVE_VERSION === "1.0" && V10_FIELDS.has(field) ? "1.0" : "0.99";
 }
+
+// ---- saved queries: which release their object ids belong to ---------------------------------
+// saved_queries.catalog_version (text). From 2026-12-03 it records each field's SERVED release:
+// one version if all fields agree ("1.0"), else "CEERS:1.0,COSMOS:0.99". Older rows hold one
+// plain value: "0.99" (all v0.99 ids), or "1.0" saved 12/2–12/3 while COSMOS was still served at
+// v0.99 — so a plain "1.0" means v1.0 only for the fields that were live then (LEGACY_V10).
+const LEGACY_V10 = new Set(["GOODS-N", "NGDEEP", "CEERS", "EGS", "PRIMER-UDS", "A2744", "GOODS-S", "PRIMER-COSMOS"]);
+export function encodeSavedVersion(fields: string[]): string {
+  const vs = fields.map(f => fieldReleaseVersion(f));
+  if (vs.length && vs.every(v => v === vs[0])) return vs[0];
+  return fields.map((f, i) => `${f}:${vs[i]}`).join(",");
+}
+export function savedVersionFor(catalogVersion: string | null | undefined, field: string): string {
+  const cv = catalogVersion || "0.99";
+  if (cv.includes(":")) {
+    for (const part of cv.split(",")) { const [f, v] = part.split(":"); if (f === field && v) return v; }
+    return "0.99";
+  }
+  if (cv === "1.0") return LEGACY_V10.has(field) ? "1.0" : "0.99";
+  return cv;
+}

@@ -1,5 +1,6 @@
 "use client";
 import { BASE_PATH, IS_SPAM } from "@/lib/site";
+import { encodeSavedVersion } from "@/lib/catalogVersion";
 import VersionMenu from "@/app/data/VersionMenu";
 import { useState, useRef, useEffect, Fragment, type ComponentType } from "react";
 import { flushSync } from "react-dom";
@@ -1186,7 +1187,8 @@ export default function SearchPage() {
   }
 
   // Save the current query to the signed-in user's PRIVATE list (public.saved_queries) for later
-  // personal inspection. Snapshots the matched ids at save time (frozen set, v0.99). Capped so a
+  // personal inspection. Snapshots the matched ids at save time (frozen set; catalog_version records each
+  // field's served release, so the inspector can translate the ids if a field's release changes). Capped so a
   // pathological "everything" query can't blow the row size. RLS scopes the row to this user.
   const SAVE_CAP = 50000;
   async function saveQuery() {
@@ -1204,11 +1206,11 @@ export default function SearchPage() {
       user_id: session.user.id, name,
       fields: Object.keys(byField),
       where_expr: mode === "query" ? queryInput : `[${mode}]`,
-      obj_ids: byField, catalog_version: activeCatalogVersion(), n_results: kept,
+      obj_ids: byField, catalog_version: encodeSavedVersion(Object.keys(byField)), n_results: kept,
     });
     if (error) { setSaveState("error"); window.alert("Save failed: " + error.message); return; }
     setSaveState("saved"); setTimeout(() => setSaveState("idle"), 2500);
-    window.alert(`Saved "${name}" — ${kept.toLocaleString()} sources (v0.99)${all.length > SAVE_CAP ? ` (capped from ${all.length.toLocaleString()})` : ""}. Open it under “My Queries”.`);
+    window.alert(`Saved "${name}" — ${kept.toLocaleString()} sources (v${encodeSavedVersion(Object.keys(byField))})${all.length > SAVE_CAP ? ` (capped from ${all.length.toLocaleString()})` : ""}. Open it under “My Queries”.`);
   }
 
   // Hand the current query's matched objects to the color map (via localStorage — must
@@ -2042,7 +2044,7 @@ export default function SearchPage() {
               <span>• ID list: <span style={{ color: "var(--text-muted)" }}>6613</span></span>
             </div>
             <p style={{ fontSize: "0.74rem", color: "var(--text-dim)", marginBottom: "1rem", lineHeight: 1.6 }}>
-              RA/Dec entries match the nearest UNICORN v0.99 source within <b>{UPLOAD_MATCH_RADIUS}&Prime;</b> (one match per
+              RA/Dec entries match the nearest source in the selected catalog release within <b>{UPLOAD_MATCH_RADIUS}&Prime;</b> (one match per
               coordinate; in the overlap regions <b>PRIMER-COSMOS</b> and <b>CEERS</b> take precedence over COSMOS / EGS).
               ID entries match across all fields — note IDs are <b>not unique between fields</b>, so a bare ID resolves to the
               first field that contains it — set the <b>Field</b> menu below (or use RA/Dec) to disambiguate.

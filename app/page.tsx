@@ -31,7 +31,7 @@ const UPDATES: { date: string; title: string; body: string }[] = [
   { date: "Nov 2026", title: "Save & inspect your own samples",
     body: "Signed-in users can save a Search query to a private list, then open it in a personal inspector to triage sources (Keep / Undecided / Remove) and export their own subsample. Your decisions are private and never change the catalog." },
   { date: "Nov 2026", title: "Dense-Basis physical properties",
-    body: "Stellar mass, star-formation rate, dust (Aᵥ), and a Dense-Basis redshift now appear on every object card, are queryable, and are included in the catalog downloads." },
+    body: "Stellar mass, star-formation rate, dust (Aᵥ), and a Dense-Basis redshift now appear on every object card, are queryable, and are included in the catalog downloads (v0.99 catalogs; v1.0 Dense-Basis fits to follow)." },
   { date: "Oct 2026", title: "v0.99 — all nine fields live",
     body: "CEERS, EGS, GOODS-S, GOODS-N, PRIMER-COSMOS, PRIMER-UDS, A2744, NGDEEP, and COSMOS are all searchable, with photometry, photo-z variants, and downloadable catalogs." },
   { date: "Sep 2026", title: "Live color + per-band cutouts",
