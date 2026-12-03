@@ -7,6 +7,7 @@
 // right. Advancing is instant because the next few rows' cards are prefetched in the
 // background; decisions update the left dot optimistically and sync to Supabase off the
 // render path. Replaces the old desktop "inspector" app.
+import { V10_FIELDS } from "@/lib/catalogVersion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { Session } from "@supabase/supabase-js";
@@ -188,7 +189,13 @@ function Inspector({ email }: { email: string }) {
           .order("field", { ascending: true }).order("obj_id", { ascending: true })
           .range(from, from + PAGE - 1);
         if (error || !data) break;
-        for (const r of data as Inspection[]) byKey.set(`${r.field}:${r.obj_id}`, r);
+        // Object IDs differ between releases: only use decisions made on the release this field is
+        // being served at (rows without a version predate versioning and are kept).
+        for (const r of data as Inspection[]) {
+          const v = SEARCH_FIELDS.find(f => f.field === r.field)?.version;
+          if (r.version && v && r.version !== v) continue;
+          byKey.set(`${r.field}:${r.obj_id}`, r);
+        }
         if (data.length < PAGE) break;
       }
     } catch { /* table missing / offline */ }
@@ -746,8 +753,16 @@ function buildQueue(idx: FieldIndex, fieldName: string, minZa: number, selectedO
 // The exact Supabase upsert: one row per (field, obj_id), conflict-merged on that key.
 // Resolves the row's field config so the merged "all" queue writes the right version.
 async function upsert(row: QueueRow, inspector: string, setState: (s: SaveState) => void) {
-  setState("saving");
   const fc = SEARCH_FIELDS.find(f => f.field === row.field);
+  // One decision per (field, obj_id) in the table, and IDs differ between releases: while viewing
+  // the previous release (v0.99) of a field that has v1.0, saving would overwrite the v1.0
+  // decision for a different object with the same id. Inspect on the current release instead.
+  if (fc && fc.version === "0.99" && V10_FIELDS.has(fc.field)) {
+    setState("error");
+    if (typeof window !== "undefined") window.alert(`${fc.field} is shown at v0.99. Decisions are saved for the current release only — switch the catalog menu to v1.0 to inspect.`);
+    return;
+  }
+  setState("saving");
   const payload: Inspection = {
     field: row.field,
     obj_id: row.id,

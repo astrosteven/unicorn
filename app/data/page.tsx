@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { V10_FIELDS } from "@/lib/catalogVersion";
 
 // Canonical field registry — the single source of truth the version-bumps edit.
 // `version`/`sources`/`available` are the live per-release values; `provenance`
@@ -18,7 +19,13 @@ export type Field = {
   provenance: string;    // imaging + program list
 };
 
-export const FIELDS: Field[] = [
+// Source counts of the v1.0 catalogs (from each field's v1.0 search index). A field in V10_FIELDS
+// shows its v1.0 version + count here (and in the readme table); the rest still show v0.99.
+const V10_SOURCES: Record<string, string> = {
+  "CEERS": "189,206", "GOODS-N": "257,201", "NGDEEP": "37,943", "EGS": "304,895",
+  "PRIMER-UDS": "350,004", "A2744": "165,027",
+};
+const FIELDS_V099: Field[] = [
   { name: "CEERS",         version: "0.99", sources: "174,525", color: "#b07cc6", available: true,
     region: "Extended Groth Strip (single-tile UNICORN reduction)", geometry: "single-tile",
     provenance: "JWST NIRCam + HST ACS/WFC3 from CEERS (ERS 1345), MINERVA (GO 7814), SPAM (GO 8559)" },
@@ -47,6 +54,8 @@ export const FIELDS: Field[] = [
     region: "Extended Groth Strip (tiled UNICORN reduction)", geometry: "tiled",
     provenance: "JWST NIRCam + HST ACS/WFC3 from CEERS (ERS 1345), MINERVA (GO 7814), SPAM (GO 8559)" },
 ];
+export const FIELDS: Field[] = FIELDS_V099.map(f =>
+  V10_FIELDS.has(f.name) && V10_SOURCES[f.name] ? { ...f, version: "1.0", sources: V10_SOURCES[f.name] } : f);
 
 export default function DataOverview() {
   return (

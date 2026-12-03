@@ -4,6 +4,7 @@
 // montages, ResultCard). Imported by BOTH the Search page and the Explore/Map page
 // so a source looks identical however you reach it. Extracted verbatim from the
 // original app/data/search/page.tsx — behavior is unchanged.
+import { fieldReleaseVersion } from "@/lib/catalogVersion";
 import { useState, useEffect, type ReactNode, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import { supabase } from "@/lib/supabase";
@@ -209,9 +210,16 @@ const LEGACY_PARENT = "Legacy/";
 // New fields (post-Legacy-move) live at the Catalogs/ top level; add them here. (AS1063
 // was here but was pulled from the site 2026-09-17 pending fixes.)
 const TOP_LEVEL_FIELDS = new Set<string>([]);
-export function fieldCatDir(fc: { field: string; dir: string }): string {
-  return (TOP_LEVEL_FIELDS.has(fc.field) ? "" : LEGACY_PARENT) + fc.dir;
+// 2026-12-02: releases are versioned on Corral. v1.0 lives in Legacy/<dir>/v1.0/; v0.99 is read from
+// the original flat Legacy/<dir>/ (its R2-mirrored card keys; a hard-linked copy also sits in v0.99/).
+export function fieldCatDir(fc: { field: string; dir: string; version?: string }): string {
+  const sub = fc.version && fc.version !== "0.99" ? `/v${fc.version}` : "";
+  return (TOP_LEVEL_FIELDS.has(fc.field) ? "" : LEGACY_PARENT) + fc.dir + sub;
 }
+
+// Site-wide catalog release (v1.0 default, v0.99 selectable) → lib/catalogVersion.ts.
+export { CATALOG_VERSIONS, DEFAULT_CATALOG_VERSION, V10_FIELDS, activeCatalogVersion, setCatalogVersion } from "@/lib/catalogVersion";
+const fieldVersion = fieldReleaseVersion;
 // The search index + zgrid are served from the site itself (GitHub Pages / Fastly
 // CDN) — fast + edge-cached for everyone — while the 174k per-object files stay on
 // Corral. Index files live in public/searchindex/ (see scripts/make_web_index.py).
@@ -259,15 +267,15 @@ export function corralBase(): string {
 // Each field carries its own version — fields release on independent cadences.
 // `available` gates a field in the UI; flip to true once its index is committed.
 export const SEARCH_FIELDS: { field: string; dir: string; prefix: string; version: string; available: boolean }[] = [
-  { field: "CEERS",         dir: "CEERS",         prefix: "ceers",        version: "0.99", available: true },
-  { field: "GOODS-S",       dir: "GOODSS",        prefix: "goodss",       version: "0.99", available: true },
-  { field: "GOODS-N",       dir: "GOODSN",        prefix: "goodsn",       version: "0.99", available: true },
-  { field: "A2744",         dir: "A2744",         prefix: "a2744",        version: "0.99", available: true },
-  { field: "NGDEEP",        dir: "NGDEEP",        prefix: "ngdeep",       version: "0.99", available: true },
-  { field: "EGS",           dir: "EGS",           prefix: "egs",          version: "0.99", available: true },
-  { field: "PRIMER-COSMOS", dir: "PRIMER-COSMOS", prefix: "primercosmos", version: "0.99", available: true },
-  { field: "PRIMER-UDS",    dir: "PRIMER-UDS",    prefix: "primeruds",    version: "0.99", available: true },
-  { field: "COSMOS",        dir: "COSMOS",        prefix: "cosmos",       version: "0.99", available: true },
+  { field: "CEERS",         dir: "CEERS",         prefix: "ceers",        version: fieldVersion("CEERS"), available: true },
+  { field: "GOODS-S",       dir: "GOODSS",        prefix: "goodss",       version: fieldVersion("GOODS-S"), available: true },
+  { field: "GOODS-N",       dir: "GOODSN",        prefix: "goodsn",       version: fieldVersion("GOODS-N"), available: true },
+  { field: "A2744",         dir: "A2744",         prefix: "a2744",        version: fieldVersion("A2744"), available: true },
+  { field: "NGDEEP",        dir: "NGDEEP",        prefix: "ngdeep",       version: fieldVersion("NGDEEP"), available: true },
+  { field: "EGS",           dir: "EGS",           prefix: "egs",          version: fieldVersion("EGS"), available: true },
+  { field: "PRIMER-COSMOS", dir: "PRIMER-COSMOS", prefix: "primercosmos", version: fieldVersion("PRIMER-COSMOS"), available: true },
+  { field: "PRIMER-UDS",    dir: "PRIMER-UDS",    prefix: "primeruds",    version: fieldVersion("PRIMER-UDS"), available: true },
+  { field: "COSMOS",        dir: "COSMOS",        prefix: "cosmos",       version: fieldVersion("COSMOS"), available: true },
 ];
 
 export type FieldConfig = typeof SEARCH_FIELDS[0];
@@ -546,10 +554,11 @@ export async function loadInspect(fc: FieldConfig): Promise<InspectOverride | nu
     const PAGE = 1000;
     for (let from = 0; ; from += PAGE) {
       const { data: rows, error } = await supabase
-        .from("inspections").select("obj_id, decision").eq("field", fc.field)
+        .from("inspections").select("obj_id, decision, version").eq("field", fc.field)
         .order("obj_id", { ascending: true }).range(from, from + PAGE - 1);
       if (error || !rows) break;
-      for (const r of rows as { obj_id: number; decision: string }[]) {
+      for (const r of rows as { obj_id: number; decision: string; version: string | null }[]) {
+        if (r.version && r.version !== fc.version) continue;   // IDs differ between releases
         const id = Number(r.obj_id);
         if (!Number.isFinite(id) || !r.decision || r.decision === "not_inspected") continue;
         inspected.add(id);

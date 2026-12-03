@@ -19,6 +19,7 @@ import {
   FILTER_WAVES,
   SEARCH_FIELDS,
   fieldCatDir,
+  activeCatalogVersion,
   loadField,
   loadIntPz,
   refreshInspections,
@@ -1201,7 +1202,7 @@ export default function SearchPage() {
       user_id: session.user.id, name,
       fields: Object.keys(byField),
       where_expr: mode === "query" ? queryInput : `[${mode}]`,
-      obj_ids: byField, catalog_version: "0.99", n_results: kept,
+      obj_ids: byField, catalog_version: activeCatalogVersion(), n_results: kept,
     });
     if (error) { setSaveState("error"); window.alert("Save failed: " + error.message); return; }
     setSaveState("saved"); setTimeout(() => setSaveState("idle"), 2500);

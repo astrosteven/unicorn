@@ -1,5 +1,6 @@
 "use client";
 import { CATALOG_NOTES, groupCatalogs } from "@/lib/fieldGroups";
+import { V10_FIELDS } from "@/lib/catalogVersion";
 import { useState, useEffect } from "react";
 
 const BASE_URL = "https://web.corral.tacc.utexas.edu/unicorn/Catalogs";  // public Corral HTTPS root (catalog data)
@@ -9,8 +10,10 @@ const LEGACY_PARENT = "Legacy/";
 // New fields (post-Legacy-move) stay at the top level; add their ids here. (as1063 was here
 // but was pulled from the site 2026-09-17 pending fixes.)
 const TOP_LEVEL_FIELD_IDS = new Set<string>([]);
-const catBase = (field: { id: string; dir: string }) =>
-  `${BASE_URL}/${TOP_LEVEL_FIELD_IDS.has(field.id) ? "" : LEGACY_PARENT}${field.dir}`;
+// 2026-12-02: every release has its own Corral folder, Legacy/<dir>/v<version>/ (v0.99 = hard-linked
+// copy of the original flat Legacy/<dir>/ files, so its links survive when the flat copies go).
+const catBase = (field: { id: string; dir: string; version: string }) =>
+  `${BASE_URL}/${TOP_LEVEL_FIELD_IDS.has(field.id) ? "" : LEGACY_PARENT}${field.dir}/v${field.version}`;
 
 // Photo-z variants. The FITS filename is identical in every variant dir
 // (<prefix>_photz_v<ver>.fits); only the Corral SUBDIRECTORY changes.
@@ -40,10 +43,12 @@ type Field = {
   ancillary?: boolean;      // segmap/PSFs/depths/area/completeness on the public tree (default true)
   ancillaryTiles?: string[]; // tiled fields with PER-TILE ancillary products (e.g. EGS: ["ne","sw"]); no segmap
   tiledDir?: string;        // many-tile field: per-tile ancillary products live in this subdir, surfaced as a browse link
+  db?: boolean;             // Dense-Basis FITS published for this release (default true)
+  completeness?: boolean;   // point-source completeness file published for this release (default true)
 };
 
-// All nine fields are live on the public Corral tree (unicorn/Catalogs/<DIR>/).
-const FIELDS: Field[] = [
+// The v0.99 release (previous): all nine fields, public Corral tree unicorn/Catalogs/Legacy/<DIR>/v0.99/.
+const FIELDS_V099: Field[] = [
   { id: "ceers",         name: "CEERS",         dir: "CEERS",         prefix: "ceers",        version: "0.99", available: true, variants: WITH_WFC3, programs: ["CEERS", "SPAM", "MINERVA", "CAPERS"] },
   { id: "egs",           name: "EGS",           dir: "EGS",           prefix: "egs",          version: "0.99", available: true, variants: WITH_WFC3, programs: ["CEERS", "SPAM", "MINERVA", "CAPERS"], ancillaryTiles: ["ne", "sw"] },
   { id: "goods-s",       name: "GOODS-S",       dir: "GOODSS",        prefix: "goodss",       version: "0.99", available: true, variants: WITH_WFC3 },
@@ -54,6 +59,20 @@ const FIELDS: Field[] = [
   { id: "a2744",         name: "A2744",         dir: "A2744",         prefix: "a2744",        version: "0.99", available: true, variants: NO_WFC3 },
   { id: "cosmos",        name: "COSMOS",        dir: "COSMOS",        prefix: "cosmos",       version: "0.99", available: true, variants: NO_WFC3, ancillary: false, tiledDir: "tiled_files" },
 ];
+
+// The v1.0 release (current). Fields are listed in V10_FIELDS (lib/catalogVersion.ts) as they go
+// live; the rest show "coming soon" here and keep their v0.99 under Previous releases. Not yet in
+// v1.0: Dense-Basis properties and point-source completeness (both follow later). v1.0 adds the
+// WFC3 photo-z variant to GOODS-N.
+const V10_VARIANTS: Record<string, string[]> = {
+  "goods-n": WITH_WFC3,   // v1.0 adds the WFC3 variant in GOODS-N (checked on Corral 2026-12-02)
+};
+const FIELDS_V10: Field[] = FIELDS_V099.map(f => ({
+  ...f, version: "1.0", available: V10_FIELDS.has(f.name), db: false, completeness: false,
+  variants: V10_VARIANTS[f.id] ?? f.variants,
+}));
+// Back-compat name: the current release.
+const FIELDS = FIELDS_V10;
 
 // Real file sizes for the live CEERS v0.99 release, keyed by row key.
 const CEERS_SIZES: Record<string, string> = {
@@ -75,8 +94,8 @@ const CEERS_SIZES: Record<string, string> = {
   pz_wfc3: "2.6 GB",
 };
 
-// Project-wide files. Templates currently live inside the CEERS-SPAM directory on
-// Corral (unversioned filenames); repoint if a shared location is created later.
+// Project-wide files. Templates live in each field's release folder on Corral (identical copies,
+// unversioned filenames); these point at the CEERS v1.0 copy (same bytes as v0.99).
 const PROJECT_FILES = [
   {
     label: "Tutorial Notebook",
@@ -87,19 +106,19 @@ const PROJECT_FILES = [
   {
     label: "Templates — Fiducial",
     desc: "LAZY SED template library used for fiducial photo-z fits",
-    href: `${BASE_URL}/Legacy/CEERS/unicorn_templates_fiducial.fits`,
+    href: `${BASE_URL}/Legacy/CEERS/v1.0/unicorn_templates_fiducial.fits`,
     size: "1.2 GB",
   },
   {
     label: "Templates — EELG",
     desc: "LAZY SED template library for the EELG photo-z variant",
-    href: `${BASE_URL}/Legacy/CEERS/unicorn_templates_eelg.fits`,
+    href: `${BASE_URL}/Legacy/CEERS/v1.0/unicorn_templates_eelg.fits`,
     size: "1.3 GB",
   },
   {
     label: "Templates — LRD",
     desc: "LAZY SED template library for the LRD photo-z variant",
-    href: `${BASE_URL}/Legacy/CEERS/unicorn_templates_lrd.fits`,
+    href: `${BASE_URL}/Legacy/CEERS/v1.0/unicorn_templates_lrd.fits`,
     size: "1.4 GB",
   },
 ];
@@ -118,7 +137,7 @@ function fieldFiles(field: Field): FileRow[] {
   const v = field.version;
   const base = catBase(field);
   // Real byte sizes are only tabulated for CEERS; other fields show "—" (file still downloads).
-  const size = (key: string) => (available && field.id === "ceers" ? CEERS_SIZES[key] ?? "—" : "—");
+  const size = (key: string) => (available && field.id === "ceers" && v === "0.99" ? CEERS_SIZES[key] ?? "—" : "—");
 
   // COSMOS note: the site serves the no-VIS solution, but at v0.99 the files no longer carry a
   // _novis suffix (no-VIS IS the default naming). COSMOS is tiled and has no segmap/PSFs/depths/
@@ -147,8 +166,8 @@ function fieldFiles(field: Field): FileRow[] {
   }
 
   // Dense-Basis physical properties (stellar mass, Av, SFR). One FITS per field, row-matched
-  // to the catalog by src_id. Live for all 9 fields at v0.99 (Katie Chworowsky's DB run).
-  files.push({
+  // to the catalog by src_id. Live for all 9 fields at v0.99 (Katie Chworowsky's DB run); not yet in v1.0.
+  if (field.db !== false) files.push({
     label: "Dense-Basis Physical Properties",
     desc: "Stellar mass, Av, and SFR (10 & 100 Myr) with 16/50/84 percentiles, from Dense-Basis SED fitting",
     file: `${f}_DB_v${v}.fits`,
@@ -194,6 +213,11 @@ function fieldFiles(field: Field): FileRow[] {
         { label: `PSFs (${T})`,        desc: `Empirical point-spread functions per filter, ${T} tile (tar.gz)`, file: `${f}-${t}_psfs_v${v}.tar.gz`,                       href: `${base}/${f}-${t}_psfs_v${v}.tar.gz`,                       size: "—" },
         { label: `5σ Depths (${T})`,   desc: `Per-filter 5σ point-source depths, ${T} tile`,                     file: `${f}-${t}_5sig-depths_v${v}.txt`,                      href: `${base}/${f}-${t}_5sig-depths_v${v}.txt`,                      size: "—" },
         { label: `Survey Area (${T})`, desc: `Effective survey area per filter (arcmin²), ${T} tile`,            file: `${f}-${t}_area.txt`,                                   href: `${base}/${f}-${t}_area.txt`,                                   size: "—" },
+      );
+      if (v !== "0.99") files.push(   // per-tile segmaps are published from v1.0 on
+        { label: `Segmentation Map (${T})`, desc: `Source-Extractor segmentation map, ${T} tile (gzipped FITS image)`, file: `segmap_${f}-${t}_v${v}.fits.gz`, href: `${base}/segmap_${f}-${t}_v${v}.fits.gz`, size: "—" },
+      );
+      if (field.completeness !== false) files.push(
         { label: `Completeness (${T})`, desc: `Point-source completeness vs. magnitude, ${T} tile`,              file: `${f}-${t}_pointsource_completeness_v${v}.txt`,         href: `${base}/${f}-${t}_pointsource_completeness_v${v}.txt`,         size: "—" },
       );
     }
@@ -226,6 +250,8 @@ function fieldFiles(field: Field): FileRow[] {
       href: `${base}/${f}_area.txt`,
       size: size("area"),
     },
+  );
+  if (field.ancillary !== false && !field.ancillaryTiles && field.completeness !== false) files.push(
     {
       label: "Completeness",
       desc: "Point-source completeness vs. magnitude, per depth tier",
@@ -295,19 +321,21 @@ function DownloadButton({ href, available }: { href: string; available: boolean 
 }
 
 export default function CatalogsPage() {
-  const [openField, setOpenField] = useState<string | null>("ceers");
+  const [openField, setOpenField] = useState<string | null>("cur:ceers");
+  const [prevOpen, setPrevOpen] = useState(false);
 
   // Deep-link from the overview field cards: /data/catalogs?field=<id> opens that field.
   useEffect(() => {
     const f = new URLSearchParams(window.location.search).get("field");
-    if (f && FIELDS.some(x => x.id === f)) setOpenField(f);
+    if (f && FIELDS.some(x => x.id === f)) setOpenField(`cur:${f}`);
+    if (window.location.hash === "#previous-releases") setPrevOpen(true);
   }, []);
 
   // Build + download a curl script. Paths are prefixed with the field dir so the
   // per-field and all-fields scripts drop files into a clean <FIELD>/... layout.
   function makeScript(rows: { file: string; href: string }[], name: string) {
     const lines = ["#!/bin/bash", `# UNICORN catalog download — ${name}`,
-      "# Preserves the <FIELD>/Photoz*/ and <FIELD>/Flags/ subdirectory layout.", "set -e", ""];
+      "# Preserves the <FIELD>/v<version>/Photoz*/ and .../Flags/ subdirectory layout.", "set -e", ""];
     for (const r of rows) {
       if (r.file.endsWith("/")) {
         // Directory of many files (COSMOS per-tile products): curl can't fetch a directory,
@@ -332,9 +360,173 @@ export default function CatalogsPage() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
-  const withDir = (field: Field) => fieldFiles(field).map(f => ({ file: `${field.dir}/${f.file}`, href: f.href }));
-  const fieldScript = (field: Field) => makeScript(withDir(field), field.name);
-  const allScript = () => makeScript(FIELDS.filter(f => f.available).flatMap(withDir), "all fields");
+  const withDir = (field: Field) => fieldFiles(field).map(f => ({ file: `${field.dir}/v${field.version}/${f.file}`, href: f.href }));
+  const fieldScript = (field: Field) => makeScript(withDir(field), `${field.name} v${field.version}`);
+  const allScript = () => makeScript(FIELDS.filter(f => f.available).flatMap(withDir), "all fields v1.0");
+
+  // One release's grouped, expandable field list (tag keeps open-state separate per release).
+  const fieldList = (fields: Field[], tag: string) => (
+        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+          {groupCatalogs(fields, f => f.prefix).map(g => (
+          <div key={g.field} style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "10px" }}>
+            <div className="mono" style={{ fontSize: "0.68rem", letterSpacing: "0.14em", color: "var(--text-dim)", textTransform: "uppercase", padding: "0 2px" }}>
+              {g.field} field
+            </div>
+          {g.items.map(field => {
+            const key = `${tag}:${field.id}`;
+            const isOpen = openField === key;
+            const files = fieldFiles(field);
+            return (
+              <div key={key} className="card" style={{
+                overflow: "hidden",
+                borderColor: isOpen ? "var(--border-bright)" : "var(--border)",
+                transition: "border-color 0.15s",
+              }}>
+                {/* Field header — click to expand */}
+                <button
+                  onClick={() => setOpenField(isOpen ? null : key)}
+                  style={{
+                    width: "100%",
+                    background: isOpen ? "rgba(196,144,216,0.06)" : "transparent",
+                    border: "none",
+                    padding: "1rem 1.25rem",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    cursor: "pointer",
+                    transition: "background 0.15s",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+                    <span style={{
+                      fontFamily: "var(--serif)",
+                      fontSize: "1.15rem",
+                      fontWeight: 600,
+                      letterSpacing: "-0.015em",
+                      color: isOpen ? "var(--accent)" : "var(--text)",
+                    }}>
+                      {field.name}
+                    </span>
+                    <span style={{
+                      fontSize: "0.72rem",
+                      color: "var(--text-muted)",
+                      fontFamily: "'Space Mono', monospace",
+                    }}>
+                      {field.available ? `${files.length} files` : ""}
+                    </span>
+                    <span className="mono" style={{
+                      fontSize: "0.62rem",
+                      letterSpacing: "0.08em",
+                      padding: "2px 8px",
+                      borderRadius: "999px",
+                      color: field.available ? "var(--accent)" : "var(--text-dim)",
+                      background: field.available ? "var(--accent-dim)" : "transparent",
+                      border: `1px solid ${field.available ? "rgba(196,144,216,0.3)" : "var(--border)"}`,
+                    }}>
+                      {field.available ? `v${field.version}` : `v${field.version} coming soon`}
+                    </span>
+                    {CATALOG_NOTES[field.prefix]?.tag && (
+                      <span style={{ fontSize: "0.74rem", color: "var(--text-dim)" }}>
+                        {CATALOG_NOTES[field.prefix]!.tag}
+                      </span>
+                    )}
+                  </div>
+                  <span style={{
+                    color: "var(--text-dim)",
+                    fontSize: "0.85rem",
+                    transition: "transform 0.2s",
+                    display: "inline-block",
+                    transform: isOpen ? "rotate(180deg)" : "none",
+                  }}>
+                    ▾
+                  </span>
+                </button>
+
+                {/* File list */}
+                {isOpen && (
+                  <div style={{
+                    borderTop: "1px solid var(--border)",
+                    padding: "0.5rem 0",
+                  }}>
+                    {CATALOG_NOTES[field.prefix]?.about && (
+                      <div style={{
+                        margin: "0.5rem 1.25rem 0.75rem", padding: "0.65rem 0.9rem", borderRadius: "6px",
+                        background: "rgba(176,124,198,0.08)", border: "1px solid var(--border)",
+                        borderLeft: "3px solid var(--accent)", fontSize: "0.82rem", lineHeight: 1.5, color: "var(--text)",
+                      }}>
+                        {CATALOG_NOTES[field.prefix]!.about}
+                      </div>
+                    )}
+                    {field.programs && field.programs.length > 0 && (
+                      <div style={{
+                        display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px",
+                        padding: "0.6rem 1.25rem 0.8rem",
+                        borderBottom: "1px solid var(--border)",
+                      }}>
+                        <span className="mono" style={{ fontSize: "0.68rem", color: "var(--text-dim)", letterSpacing: "0.1em" }}>
+                          PROGRAMS INCLUDED
+                        </span>
+                        {field.programs.map(p => (
+                          <span key={p} className="mono" style={{
+                            fontSize: "0.72rem", padding: "2px 9px", borderRadius: "999px",
+                            background: "var(--accent-dim)", color: "var(--accent)",
+                            border: "1px solid rgba(196,144,216,0.25)",
+                          }}>
+                            {p}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {field.available && (
+                      <div style={{ padding: "0.5rem 1.25rem", borderBottom: "1px solid var(--border)" }}>
+                        <button onClick={() => fieldScript(field)} className="mono" style={{ background: "var(--accent-dim)", color: "var(--accent)", border: "1px solid rgba(196,144,216,0.3)", borderRadius: "5px", padding: "6px 12px", fontSize: "0.72rem", cursor: "pointer" }}>
+                          ↓ download script — {field.name}
+                        </button>
+                      </div>
+                    )}
+                    {!field.available && (
+                      <div style={{ padding: "0.8rem 1.25rem", fontSize: "0.82rem", color: "var(--text-muted)" }}>
+                        The v{field.version} {field.name} catalog is still being finished. Its previous release
+                        (v0.99) is available under <a href="#previous-releases" onClick={() => setPrevOpen(true)} style={{ color: "var(--accent2)", textDecoration: "none" }}>Previous releases</a> below.
+                      </div>
+                    )}
+                    {field.available && files.map((f, idx) => (
+                      <div key={f.file} style={{
+                        padding: "0.7rem 1.25rem",
+                        display: "grid",
+                        gridTemplateColumns: "200px 1fr 80px auto",
+                        alignItems: "center",
+                        gap: "1rem",
+                        borderBottom: idx < files.length - 1 ? "1px solid var(--border)" : "none",
+                        background: idx % 2 === 0 ? "transparent" : "rgba(255,255,255,0.01)",
+                      }}>
+                        <span className="mono" style={{ fontSize: "0.82rem", color: "var(--accent-bright)", fontWeight: 700 }}>
+                          {f.label}
+                        </span>
+                        <div>
+                          <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                            {f.desc}
+                          </div>
+                          <div className="mono" style={{ fontSize: "0.7rem", color: "var(--text-dim)", marginTop: "2px" }}>
+                            {f.file}
+                            {f.ext && <span style={{ color: "var(--accent-dim)", marginLeft: "8px" }}>{f.ext} ext</span>}
+                          </div>
+                        </div>
+                        <span className="mono" style={{ fontSize: "0.75rem", color: "var(--text-dim)", textAlign: "right" }}>
+                          {f.size}
+                        </span>
+                        <DownloadButton href={f.href} available={field.available} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          </div>
+          ))}
+        </div>
+  );
 
   return (
     <main style={{ padding: "3rem 2rem", maxWidth: "960px", margin: "0 auto" }}>
@@ -346,12 +538,14 @@ export default function CatalogsPage() {
         </h1>
         <p style={{ color: "var(--text-muted)", fontSize: "0.95rem", maxWidth: "640px" }}>
           All UNICORN data products are FITS binary tables with embedded column descriptions
-          and units (all fields now at <span className="mono" style={{ color: "var(--accent)" }}>v0.99</span>).
+          and units. The current release is <span className="mono" style={{ color: "var(--accent)" }}>v1.0</span>;
+          catalogs still being finished say so, and the previous release (v0.99) is kept
+          under <a href="#previous-releases" onClick={() => setPrevOpen(true)} style={{ color: "var(--accent2)", textDecoration: "none" }}>Previous releases</a>.
           See the <a href="/unicorn/data/readme" style={{ color: "var(--accent2)", textDecoration: "none" }}>Catalog Guide</a> for
           full column &amp; format documentation (always current).
         </p>
         <button onClick={allScript} className="mono" style={{ marginTop: "14px", background: "var(--accent-dim)", color: "var(--accent)", border: "1px solid rgba(196,144,216,0.35)", borderRadius: "5px", padding: "9px 16px", fontSize: "0.8rem", cursor: "pointer" }}>
-          ↓ Download script — all fields
+          ↓ Download script — all fields (v1.0)
         </button>
       </div>
 
@@ -416,160 +610,25 @@ export default function CatalogsPage() {
           appear in both catalogs with different IDs. Open a catalog for which one to use.
         </p>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-          {groupCatalogs(FIELDS, f => f.prefix).map(g => (
-          <div key={g.field} style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "10px" }}>
-            <div className="mono" style={{ fontSize: "0.68rem", letterSpacing: "0.14em", color: "var(--text-dim)", textTransform: "uppercase", padding: "0 2px" }}>
-              {g.field} field
-            </div>
-          {g.items.map(field => {
-            const isOpen = openField === field.id;
-            const files = fieldFiles(field);
-            return (
-              <div key={field.id} className="card" style={{
-                overflow: "hidden",
-                borderColor: isOpen ? "var(--border-bright)" : "var(--border)",
-                transition: "border-color 0.15s",
-              }}>
-                {/* Field header — click to expand */}
-                <button
-                  onClick={() => setOpenField(isOpen ? null : field.id)}
-                  style={{
-                    width: "100%",
-                    background: isOpen ? "rgba(196,144,216,0.06)" : "transparent",
-                    border: "none",
-                    padding: "1rem 1.25rem",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    cursor: "pointer",
-                    transition: "background 0.15s",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-                    <span style={{
-                      fontFamily: "var(--serif)",
-                      fontSize: "1.15rem",
-                      fontWeight: 600,
-                      letterSpacing: "-0.015em",
-                      color: isOpen ? "var(--accent)" : "var(--text)",
-                    }}>
-                      {field.name}
-                    </span>
-                    <span style={{
-                      fontSize: "0.72rem",
-                      color: "var(--text-muted)",
-                      fontFamily: "'Space Mono', monospace",
-                    }}>
-                      {files.length} files
-                    </span>
-                    <span className="mono" style={{
-                      fontSize: "0.62rem",
-                      letterSpacing: "0.08em",
-                      padding: "2px 8px",
-                      borderRadius: "999px",
-                      color: field.available ? "var(--accent)" : "var(--text-dim)",
-                      background: field.available ? "var(--accent-dim)" : "transparent",
-                      border: `1px solid ${field.available ? "rgba(196,144,216,0.3)" : "var(--border)"}`,
-                    }}>
-                      {field.available ? `v${field.version}` : "COMING SOON"}
-                    </span>
-                    {CATALOG_NOTES[field.prefix]?.tag && (
-                      <span style={{ fontSize: "0.74rem", color: "var(--text-dim)" }}>
-                        {CATALOG_NOTES[field.prefix]!.tag}
-                      </span>
-                    )}
-                  </div>
-                  <span style={{
-                    color: "var(--text-dim)",
-                    fontSize: "0.85rem",
-                    transition: "transform 0.2s",
-                    display: "inline-block",
-                    transform: isOpen ? "rotate(180deg)" : "none",
-                  }}>
-                    ▾
-                  </span>
-                </button>
-
-                {/* File list */}
-                {isOpen && (
-                  <div style={{
-                    borderTop: "1px solid var(--border)",
-                    padding: "0.5rem 0",
-                  }}>
-                    {CATALOG_NOTES[field.prefix]?.about && (
-                      <div style={{
-                        margin: "0.5rem 1.25rem 0.75rem", padding: "0.65rem 0.9rem", borderRadius: "6px",
-                        background: "rgba(176,124,198,0.08)", border: "1px solid var(--border)",
-                        borderLeft: "3px solid var(--accent)", fontSize: "0.82rem", lineHeight: 1.5, color: "var(--text)",
-                      }}>
-                        {CATALOG_NOTES[field.prefix]!.about}
-                      </div>
-                    )}
-                    {field.programs && field.programs.length > 0 && (
-                      <div style={{
-                        display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px",
-                        padding: "0.6rem 1.25rem 0.8rem",
-                        borderBottom: "1px solid var(--border)",
-                      }}>
-                        <span className="mono" style={{ fontSize: "0.68rem", color: "var(--text-dim)", letterSpacing: "0.1em" }}>
-                          PROGRAMS INCLUDED
-                        </span>
-                        {field.programs.map(p => (
-                          <span key={p} className="mono" style={{
-                            fontSize: "0.72rem", padding: "2px 9px", borderRadius: "999px",
-                            background: "var(--accent-dim)", color: "var(--accent)",
-                            border: "1px solid rgba(196,144,216,0.25)",
-                          }}>
-                            {p}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    {field.available && (
-                      <div style={{ padding: "0.5rem 1.25rem", borderBottom: "1px solid var(--border)" }}>
-                        <button onClick={() => fieldScript(field)} className="mono" style={{ background: "var(--accent-dim)", color: "var(--accent)", border: "1px solid rgba(196,144,216,0.3)", borderRadius: "5px", padding: "6px 12px", fontSize: "0.72rem", cursor: "pointer" }}>
-                          ↓ download script — {field.name}
-                        </button>
-                      </div>
-                    )}
-                    {files.map((f, idx) => (
-                      <div key={f.file} style={{
-                        padding: "0.7rem 1.25rem",
-                        display: "grid",
-                        gridTemplateColumns: "200px 1fr 80px auto",
-                        alignItems: "center",
-                        gap: "1rem",
-                        borderBottom: idx < files.length - 1 ? "1px solid var(--border)" : "none",
-                        background: idx % 2 === 0 ? "transparent" : "rgba(255,255,255,0.01)",
-                      }}>
-                        <span className="mono" style={{ fontSize: "0.82rem", color: "var(--accent-bright)", fontWeight: 700 }}>
-                          {f.label}
-                        </span>
-                        <div>
-                          <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
-                            {f.desc}
-                          </div>
-                          <div className="mono" style={{ fontSize: "0.7rem", color: "var(--text-dim)", marginTop: "2px" }}>
-                            {f.file}
-                            {f.ext && <span style={{ color: "var(--accent-dim)", marginLeft: "8px" }}>{f.ext} ext</span>}
-                          </div>
-                        </div>
-                        <span className="mono" style={{ fontSize: "0.75rem", color: "var(--text-dim)", textAlign: "right" }}>
-                          {f.size}
-                        </span>
-                        <DownloadButton href={f.href} available={field.available} />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          </div>
-          ))}
-        </div>
+        {fieldList(FIELDS, "cur")}
       </section>
+
+      {/* Previous releases: collapsed by default; one block per older version. */}
+      <details id="previous-releases" open={prevOpen} onToggle={e => setPrevOpen((e.currentTarget as HTMLDetailsElement).open)}
+        className="card" style={{ marginTop: "2.5rem", padding: "0.9rem 1.25rem" }}>
+        <summary className="mono" style={{ cursor: "pointer", color: "var(--accent2)", fontSize: "0.75rem", letterSpacing: "0.12em" }}>
+          PREVIOUS RELEASES — v0.99
+        </summary>
+        <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", margin: "0.9rem 0 1rem", lineHeight: 1.5 }}>
+          v0.99 (October 2026) is superseded by v1.0 and kept unchanged for reproducibility. Object IDs
+          can differ between releases, so match sources by RA/Dec. To browse v0.99 in Search and Explore,
+          pick <span className="mono">v0.99</span> in the catalog menu at the top of the page.
+        </p>
+        <button onClick={() => makeScript(FIELDS_V099.filter(f => f.available).flatMap(withDir), "all fields v0.99")} className="mono" style={{ marginBottom: "14px", background: "var(--accent-dim)", color: "var(--accent)", border: "1px solid rgba(196,144,216,0.35)", borderRadius: "5px", padding: "7px 14px", fontSize: "0.75rem", cursor: "pointer" }}>
+          ↓ Download script — all fields (v0.99)
+        </button>
+        {prevOpen && fieldList(FIELDS_V099, "v0.99")}
+      </details>
 
       {/* FITS structure note */}
       <div className="card" style={{

@@ -1,16 +1,16 @@
 import Link from "next/link";
 import Image from "next/image";
 
-// `count` = number of sources in each field's v0.99 catalog (keep in sync with the data-overview
+// `count` = number of sources in each field's current catalog (v1.0 where live, else v0.99) (keep in sync with the data-overview
 // FIELDS in app/data/page.tsx). TOTAL_SOURCES is derived, so the headline stat updates automatically.
 const FIELDS = [
-  { name: "CEERS",          count: 174525,  full: "Cosmic Evolution Early Release Science — Extended Groth Strip (single-tile reduction)" },
-  { name: "EGS",            count: 264916,  full: "Extended Groth Strip — tiled reduction" },
+  { name: "CEERS",          count: 189206,  full: "Cosmic Evolution Early Release Science — Extended Groth Strip (single-tile reduction)" },
+  { name: "EGS",            count: 304895,  full: "Extended Groth Strip — tiled reduction" },
   { name: "PRIMER-UDS",     count: 377276,  full: "Public Release IMaging for Extragalactic Research — Ultra Deep Survey" },
   { name: "PRIMER-COSMOS",  count: 444712,  full: "Public Release IMaging for Extragalactic Research — COSMOS" },
   { name: "GOODS-S",        count: 343967,  full: "Great Observatories Origins Deep Survey South (JADES DR5)" },
-  { name: "GOODS-N",        count: 223748,  full: "Great Observatories Origins Deep Survey North (JADES DR5)" },
-  { name: "NGDEEP",         count: 29998,   full: "Next Generation Deep Extragalactic Exploratory Public Survey" },
+  { name: "GOODS-N",        count: 257201,  full: "Great Observatories Origins Deep Survey North (JADES DR5)" },
+  { name: "NGDEEP",         count: 37943,   full: "Next Generation Deep Extragalactic Exploratory Public Survey" },
   { name: "Abell 2744",     count: 120576,  full: "Abell 2744 Galaxy Cluster" },
   { name: "COSMOS",         count: 1823849, full: "Cosmic Evolution Survey" },
 ];
@@ -24,6 +24,8 @@ const FIELD_ACCENTS = [
 
 // "What's New" — prepend an entry (newest first) when a user-facing feature ships.
 const UPDATES: { date: string; title: string; body: string }[] = [
+  { date: "Dec 2026", title: "v1.0 catalogs",
+    body: "The v1.0 release is rolling out field by field and is now the default in Search, Explore and Catalogs. The previous release (v0.99) stays available: pick it in the catalog menu at the top of any data page, or under Previous releases on the Catalogs page." },
   { date: "Nov 2026", title: "Save & inspect your own samples",
     body: "Signed-in users can save a Search query to a private list, then open it in a personal inspector to triage sources (Keep / Undecided / Remove) and export their own subsample. Your decisions are private and never change the catalog." },
   { date: "Nov 2026", title: "Dense-Basis physical properties",
