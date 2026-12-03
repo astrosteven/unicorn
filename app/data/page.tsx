@@ -23,7 +23,7 @@ export type Field = {
 // shows its v1.0 version + count here (and in the readme table); the rest still show v0.99.
 const V10_SOURCES: Record<string, string> = {
   "CEERS": "189,206", "GOODS-N": "257,201", "NGDEEP": "37,943", "EGS": "304,895",
-  "PRIMER-UDS": "350,004", "A2744": "165,027",
+  "PRIMER-UDS": "350,004", "A2744": "165,027", "GOODS-S": "392,141", "PRIMER-COSMOS": "392,865",
 };
 const FIELDS_V099: Field[] = [
   { name: "CEERS",         version: "0.99", sources: "174,525", color: "#b07cc6", available: true,
