@@ -253,6 +253,9 @@ const DEDUP_RADIUS_ARCSEC = 0.05;
 // unlike By-RA/Dec); each coord takes the single best match within this radius. Keep in sync with
 // the "Accepted formats" help text under the upload box.
 const UPLOAD_MATCH_RADIUS = 0.5;
+// Results-table column carrying the angular separation (arcsec) from the searched position —
+// set on each row's index record by the By-RA/Dec cone search and Upload-List RA/Dec matches.
+const SEP_COL = "sep_arcsec";
 // Value-extractor for a sortable column, keyed by the header label / dynamic queryCol name.
 // Fixed columns read the fixed fields; dynamic queryCols use colGetter on the index row.
 function sortValueGetter(col: string): (m: MatchEntry) => number | string | null {
@@ -765,6 +768,11 @@ export default function SearchPage() {
   const [nameInput, setNameInput] = useState("");
   const [coordInput, setCoordInput] = useState("");   // single "RA, Dec" (deg) entry
   const [radiusInput, setRadiusInput] = useState("0.2");
+  // By-RA/Dec shape: "circle" (cone, radiusInput) or "box" (width × height in arcsec, centered on
+  // the position, edges along RA/Dec).
+  const [shapeInput, setShapeInput] = useState<"circle" | "box">("circle");
+  const [boxWInput, setBoxWInput] = useState("10");
+  const [boxHInput, setBoxHInput] = useState("10");
   const [uploadText, setUploadText] = useState("");
   // Upload "plot as-is": skip the UNICORN cross-match and drop the raw RA/Dec straight on a
   // chosen field's map (a general MSA-planning canvas for any external target list).
@@ -1089,6 +1097,9 @@ export default function SearchPage() {
           if (typeof s.nameInput === "string") setNameInput(s.nameInput);
           if (typeof s.coordInput === "string") setCoordInput(s.coordInput);
           if (typeof s.radiusInput === "string") setRadiusInput(s.radiusInput);
+          if (s.shapeInput === "circle" || s.shapeInput === "box") setShapeInput(s.shapeInput);
+          if (typeof s.boxWInput === "string") setBoxWInput(s.boxWInput);
+          if (typeof s.boxHInput === "string") setBoxHInput(s.boxHInput);
           if (typeof s.uploadText === "string") setUploadText(s.uploadText);
           if (typeof s.queryInput === "string") setQueryInput(s.queryInput);
           if (typeof s.viewColsInput === "string") setViewColsInput(s.viewColsInput);
@@ -1113,7 +1124,7 @@ export default function SearchPage() {
     setAutoRun(false);
     doSearch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoRun, mode, queryInput, uploadText, coordInput, idInput, nameInput, radiusInput]);
+  }, [autoRun, mode, queryInput, uploadText, coordInput, idInput, nameInput, radiusInput, shapeInput, boxWInput, boxHInput]);
 
   // Hand the current query's matched objects to the visual inspector in a NEW TAB (so the
   // query results stay open behind it). localStorage — not sessionStorage — because the new
@@ -1258,6 +1269,7 @@ export default function SearchPage() {
         FLUX_F277W: fluxOfMag(r.m277), FLUX_F444W: fluxOfMag(r.m444),
         RH_F277W: n(r.rh_277), RH_F444W: n(r.rh_444), DEPTHTIER: n(r.depthtier),
         KRON_RADIUS: n(r.kron_radius), A_IMAGE: n(r.a_image), B_IMAGE: n(r.b_image), DETECTCAT: s(r.detectcat),
+        SEP_ARCSEC: n(r[SEP_COL]),
       },
       pz: { ZA: n(r.za), ZL68: n(r.zl68), ZU68: n(r.zu68), Z_LOWZ: n(r.z_lowz), CHIA: n(r.chia) },
       modelFluxes: {}, zgrid: [], pzArr: [],
@@ -1278,7 +1290,12 @@ export default function SearchPage() {
     for (let i = 0; i < all.length; i += CH) {
       const chunk = all.slice(i, i + CH);
       const res = await Promise.all(chunk.map(m => loadField(m.fc).then(({ zg }) => fetchObject(m.fc, m.id, zg))));
-      for (const s of res) if (s) out.push(s);
+      res.forEach((s, j) => {
+        if (!s) return;
+        const sep = chunk[j].r[SEP_COL];
+        if (typeof sep === "number") s.row = { ...s.row, SEP_ARCSEC: sep };   // keep the cone/upload separation
+        out.push(s);
+      });
     }
     return out;
   }
@@ -1402,7 +1419,7 @@ export default function SearchPage() {
     // restores it and re-runs — otherwise an UPLOADED list is lost and must be re-uploaded.
     try {
       sessionStorage.setItem("unicorn_searchState", JSON.stringify({
-        mode, idInput, nameInput, coordInput, radiusInput, uploadText, queryInput, viewColsInput, searchFieldByMode,
+        mode, idInput, nameInput, coordInput, radiusInput, shapeInput, boxWInput, boxHInput, uploadText, queryInput, viewColsInput, searchFieldByMode,
       }));
     } catch { /* quota — non-fatal */ }
 
@@ -1612,12 +1629,22 @@ export default function SearchPage() {
         await showMatchTable(matches, t => `${t.toLocaleString()} match${t === 1 ? "" : "es"} for ID ${id}`);
         return;
       } else if (mode === "radec") {
-        // Cone search → the SAME sortable results table Query/Upload use (map↗, inspect,
+        // Cone or box search → the SAME sortable results table Query/Upload use (map↗, inspect,
         // downloads, click-a-row bio plot), rows ordered by separation (closest first).
         // One box: "RA, Dec" (comma or whitespace separated), decimal degrees.
+        // Box = width (along RA) × height (along Dec) in arcsec, centered on the position, edges
+        // aligned with RA/Dec; tangent-plane offsets (ΔRA·cos δ₀, ΔDec), fine for boxes ≪ 1°.
         const nums = coordInput.trim().split(/[\s,]+/).map(s => parseFloat(s)).filter(n => Number.isFinite(n));
         const ra = nums[0], dec = nums[1];
         const radius = parseFloat(radiusInput) || 0.2;
+        const isBox = shapeInput === "box";
+        const boxW = Math.abs(parseFloat(boxWInput)) || 10, boxH = Math.abs(parseFloat(boxHInput)) || 10;
+        const cosD0 = Math.cos(dec * Math.PI / 180);
+        const inBox = (ra2: number, dec2: number) => {
+          const dra = ((((ra2 - ra) % 360) + 540) % 360 - 180) * cosD0 * 3600;   // wrap across RA=0
+          return Math.abs(dra) <= boxW / 2 && Math.abs((dec2 - dec) * 3600) <= boxH / 2;
+        };
+        const where = isBox ? `in a ${boxW}" × ${boxH}" box centered on` : `within ${radius}" of`;
         if (nums.length < 2 || !Number.isFinite(ra) || !Number.isFinite(dec)) {
           setStatus("notfound");
           setMatchSummary("Enter coordinates as 'RA, Dec' in degrees — e.g. 150.102626, 2.249597.");
@@ -1630,14 +1657,15 @@ export default function SearchPage() {
         const hits: { L: typeof loaded[0]; i: number; sep: number }[] = [];
         for (const L of loaded) {
           for (let i = 0; i < L.idx.n; i++) {
+            if (isBox && !inBox(L.idx.ra[i], L.idx.dec[i])) continue;
             const sep = angSep(ra, dec, L.idx.ra[i], L.idx.dec[i]);
-            if (sep <= radius) hits.push({ L, i, sep });
+            if (isBox || sep <= radius) hits.push({ L, i, sep });
           }
         }
         hits.sort((a, b) => a.sep - b.sep);
         if (hits.length === 0) {
           setStatus("notfound");
-          setMatchSummary(`No sources within ${radius}" of ${ra.toFixed(5)}, ${dec.toFixed(5)}.`);
+          setMatchSummary(`No sources ${where} ${ra.toFixed(5)}, ${dec.toFixed(5)}.`);
           return;
         }
         const CAP = TABLE_CAP;
@@ -1648,11 +1676,12 @@ export default function SearchPage() {
           const id = h.L.idx.id[h.i];
           const cz = speczByField.get(h.L.fc.field)?.[String(id)] ?? null;
           const r = indexRowAt(h.L.idx, h.i, cz);
+          r[SEP_COL] = h.sep;
           total++;
           if (rows.length < CAP) rows.push(toQueryRow(h.L.fc, id, r, cz, []));
           all.push({ fc: h.L.fc, id, r, cz });
         }
-        commitMatches(all, [], [], (n) => `${n.toLocaleString()} match${n === 1 ? "" : "es"} within ${radius}" of ${ra.toFixed(5)}, ${dec.toFixed(5)}${n > CAP ? ` — showing first ${CAP}` : ""}.`);
+        commitMatches(all, [SEP_COL], [colGetter(SEP_COL)], (n) => `${n.toLocaleString()} match${n === 1 ? "" : "es"} ${where} ${ra.toFixed(5)}, ${dec.toFixed(5)}${n > CAP ? ` — showing first ${CAP}` : ""}.`);
         return;
       } else {
         // upload: one entry per line, either "ID" or "RA Dec". Resolve each entry to a
@@ -1697,10 +1726,12 @@ export default function SearchPage() {
         const all: MatchEntry[] = [];
         let total = 0;
         // Resolve one matched (field index L, position i) → a table row + full match entry.
-        const pushMatch = (L: typeof loaded[0], i: number) => {
+        let anySep = false;
+        const pushMatch = (L: typeof loaded[0], i: number, sep?: number) => {
           const id = L.idx.id[i];
           const cz = speczByField.get(L.fc.field)?.[String(id)] ?? null;
           const r = indexRowAt(L.idx, i, cz);
+          if (sep !== undefined) { r[SEP_COL] = sep; anySep = true; }
           total++;
           if (rows.length < CAP) rows.push(toQueryRow(L.fc, id, r, cz, []));
           all.push({ fc: L.fc, id, r, cz });
@@ -1726,7 +1757,7 @@ export default function SearchPage() {
               if (dRank > 0 || (dRank === 0 && sep < best.sep)) best = { L, i, sep };
             }
           }
-          if (best) pushMatch(best.L, best.i);
+          if (best) pushMatch(best.L, best.i, best.sep);
         };
 
         for (const line of dataLines) {
@@ -1744,7 +1775,8 @@ export default function SearchPage() {
           setMatchSummary(`No matches among ${requested} entries.`);
           return;
         }
-        commitMatches(all, [], [], (n) => `${n.toLocaleString()} match${n === 1 ? "" : "es"} from ${requested} entr${requested === 1 ? "y" : "ies"}${n > CAP ? ` — showing first ${CAP}` : ""}.`);
+        const sepCols = anySep ? [SEP_COL] : [];
+        commitMatches(all, sepCols, sepCols.map(colGetter), (n) => `${n.toLocaleString()} match${n === 1 ? "" : "es"} from ${requested} entr${requested === 1 ? "y" : "ies"}${n > CAP ? ` — showing first ${CAP}` : ""}.`);
         return;
       }
 
@@ -1884,9 +1916,30 @@ export default function SearchPage() {
         {mode === "radec" && (
           <div style={{ display: "flex", gap: "10px", alignItems: "flex-end", flexWrap: "wrap" }}>
             <FieldSelect value={searchField} onChange={setSearchField} includeAll={true} />
+            <div style={{ flex: "0 0 auto" }}>
+              <label style={{ display: "block", fontSize: "0.72rem", color: "var(--text-dim)", fontFamily: "'Space Mono', monospace", letterSpacing: "0.1em", marginBottom: "6px" }}>
+                SHAPE
+              </label>
+              <div style={{ display: "inline-flex", border: "1px solid var(--border-bright)", borderRadius: "4px", overflow: "hidden" }}>
+                {(["circle", "box"] as const).map(sh => (
+                  <button key={sh} type="button" onClick={() => setShapeInput(sh)} className="mono"
+                    title={sh === "circle" ? "Cone search: all sources within a radius" : "Box search: all sources in a width × height box (arcsec) centered on the position, edges along RA/Dec"}
+                    style={{ padding: "9px 12px", fontSize: "0.8rem", border: "none", cursor: "pointer",
+                      background: shapeInput === sh ? "var(--accent-dim)" : "var(--bg)",
+                      color: shapeInput === sh ? "var(--accent)" : "var(--text-dim)" }}>
+                    {sh === "circle" ? "○ circle" : "□ box"}
+                  </button>
+                ))}
+              </div>
+            </div>
             {[
               { label: "RA, Dec (deg)", val: coordInput,  set: setCoordInput,  ph: "e.g. 150.102626, 2.249597", flex: "3 1 240px" },
-              { label: "Radius (\")",   val: radiusInput,  set: setRadiusInput, ph: "0.2", flex: "1 1 90px" },
+              ...(shapeInput === "box"
+                ? [
+                    { label: "Width (\", RA)",   val: boxWInput, set: setBoxWInput, ph: "10", flex: "1 1 90px" },
+                    { label: "Height (\", Dec)", val: boxHInput, set: setBoxHInput, ph: "10", flex: "1 1 90px" },
+                  ]
+                : [{ label: "Radius (\")", val: radiusInput, set: setRadiusInput, ph: "0.2", flex: "1 1 90px" }]),
             ].map(field => (
               <div key={field.label} style={{ flex: field.flex, minWidth: 0 }}>
                 <label style={{ display: "block", fontSize: "0.72rem", color: "var(--text-dim)", fontFamily: "'Space Mono', monospace", letterSpacing: "0.1em", marginBottom: "6px" }}>
@@ -2406,6 +2459,13 @@ const DL_COLS: { key: string; label: string; get: (s: SourceResult) => unknown }
   { key: "B_IMAGE",     label: "b_image",     get: s => s.row["B_IMAGE"] },
   { key: "DETECTCAT",   label: "detectcat",   get: s => s.row["DETECTCAT"] },
 ];
+// Separation from the searched position (cone search / Upload-List RA/Dec). Not a checkbox:
+// appended automatically to CSV/FITS whenever the downloaded rows carry it.
+const SEP_DL = { key: "SEP_ARCSEC", label: "sep_arcsec", get: (s: SourceResult) => s.row["SEP_ARCSEC"] };
+function dlCols(rows: SourceResult[], keys: Set<string>) {
+  const cols = DL_COLS.filter(c => keys.has(c.key));
+  return rows.some(s => typeof s.row["SEP_ARCSEC"] === "number") ? [...cols, SEP_DL] : cols;
+}
 // All scalar columns selected by default. (Per-filter flux groups below stay opt-in.)
 const DL_DEFAULT = new Set(DL_COLS.map(c => c.key));
 
@@ -2441,7 +2501,7 @@ function photColumns(rows: SourceResult[], g: FluxGroups): string[] {
 }
 
 function buildCSV(rows: SourceResult[], keys: Set<string>, groups: FluxGroups): string {
-  const cols = DL_COLS.filter(c => keys.has(c.key));
+  const cols = dlCols(rows, keys);
   const photCols = photColumns(rows, groups);
   const header = [...cols.map(c => c.label), ...photCols];
   const lines = [header.join(",")];
@@ -2484,7 +2544,7 @@ function headerBytes(cards: string[]): Uint8Array {
 }
 function buildFITS(rows: SourceResult[], keys: Set<string>, groups: FluxGroups): Uint8Array {
   type FC = { name: string; key: string; get: (s: SourceResult) => unknown };
-  const specs: FC[] = DL_COLS.filter(c => keys.has(c.key)).map(c => ({ name: c.label, key: c.key, get: c.get }));
+  const specs: FC[] = dlCols(rows, keys).map(c => ({ name: c.label, key: c.key, get: c.get }));
   for (const k of photColumns(rows, groups)) specs.push({ name: k, key: "__flux__", get: s => s.row[k] });
   const cols = specs.map(sp => {
     const t = fitsType(sp.key);
