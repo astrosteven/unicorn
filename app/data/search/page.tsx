@@ -1956,66 +1956,65 @@ export default function SearchPage() {
           </div>
         )}
 
-        {/* RA/Dec input */}
-        {mode === "radec" && (
-          <div style={{ display: "flex", gap: "10px", alignItems: "flex-end", flexWrap: "wrap" }}>
-            <FieldSelect value={searchField} onChange={setSearchField} includeAll={true} />
-            <div style={{ flex: "0 0 auto" }}>
-              <label style={{ display: "block", fontSize: "0.72rem", color: "var(--text-dim)", fontFamily: "'Space Mono', monospace", letterSpacing: "0.1em", marginBottom: "6px" }}>
-                SHAPE
-              </label>
-              <div style={{ display: "inline-flex", border: "1px solid var(--border-bright)", borderRadius: "4px", overflow: "hidden" }}>
-                {(["circle", "box"] as const).map(sh => (
-                  <button key={sh} type="button" onClick={() => setShapeInput(sh)} className="mono"
-                    title={sh === "circle" ? "Cone search: all sources within a radius" : "Box search: all sources in a width × height box (arcsec) centered on the position, edges along RA/Dec"}
-                    style={{ padding: "9px 12px", fontSize: "0.8rem", border: "none", cursor: "pointer",
-                      background: shapeInput === sh ? "var(--accent-dim)" : "var(--bg)",
-                      color: shapeInput === sh ? "var(--accent)" : "var(--text-dim)" }}>
-                    {sh === "circle" ? "○ circle" : "□ box"}
-                  </button>
-                ))}
+        {/* RA/Dec input — row 1: field + position; row 2: shape + size(s) with units + search */}
+        {mode === "radec" && (() => {
+          const LBL: React.CSSProperties = { display: "block", fontSize: "0.72rem", color: "var(--text-dim)", fontFamily: "'Space Mono', monospace", letterSpacing: "0.1em", marginBottom: "6px" };
+          const INP: React.CSSProperties = {
+            flex: "1 1 auto", minWidth: 0, width: "100%", background: "var(--bg)", border: "1px solid var(--border-bright)",
+            borderRadius: "4px", padding: "9px 12px", color: "var(--text)",
+            fontSize: "0.95rem", fontFamily: "'Space Mono', monospace", outline: "none",
+          };
+          const sizes = shapeInput === "box"
+            ? [
+                { label: "Width (RA)",   val: boxWInput, set: setBoxWInput, ph: "10", unit: boxWUnit, setUnit: setBoxWUnit },
+                { label: "Height (Dec)", val: boxHInput, set: setBoxHInput, ph: "10", unit: boxHUnit, setUnit: setBoxHUnit },
+              ]
+            : [{ label: "Radius", val: radiusInput, set: setRadiusInput, ph: "0.2", unit: radiusUnit, setUnit: setRadiusUnit }];
+          return (
+          <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            <div style={{ display: "flex", gap: "10px", alignItems: "flex-end", flexWrap: "wrap" }}>
+              <FieldSelect value={searchField} onChange={setSearchField} includeAll={true} />
+              <div style={{ flex: "3 1 240px", minWidth: 0 }}>
+                <label style={LBL}>RA, DEC (DEG)</label>
+                <input type="text" value={coordInput} onChange={e => setCoordInput(e.target.value)}
+                  onKeyDown={e => e.key === "Enter" && doSearch()} placeholder="e.g. 150.102626, 2.249597" style={INP} />
               </div>
             </div>
-            {[
-              { label: "RA, Dec (deg)", val: coordInput,  set: setCoordInput,  ph: "e.g. 150.102626, 2.249597", flex: "3 1 240px" },
-              ...(shapeInput === "box"
-                ? [
-                    { label: "Width (RA)",   val: boxWInput, set: setBoxWInput, ph: "10", flex: "1 1 150px", unit: boxWUnit, setUnit: setBoxWUnit },
-                    { label: "Height (Dec)", val: boxHInput, set: setBoxHInput, ph: "10", flex: "1 1 150px", unit: boxHUnit, setUnit: setBoxHUnit },
-                  ]
-                : [{ label: "Radius", val: radiusInput, set: setRadiusInput, ph: "0.2", flex: "1 1 150px", unit: radiusUnit, setUnit: setRadiusUnit }]),
-            ].map(field => (
-              <div key={field.label} style={{ flex: field.flex, minWidth: 0 }}>
-                <label style={{ display: "block", fontSize: "0.72rem", color: "var(--text-dim)", fontFamily: "'Space Mono', monospace", letterSpacing: "0.1em", marginBottom: "6px" }}>
-                  {field.label.toUpperCase()}
-                </label>
-                <div style={{ display: "flex", gap: "4px" }}>
-                  <input
-                    type="text"
-                    value={field.val}
-                    onChange={e => field.set(e.target.value)}
-                    onKeyDown={e => e.key === "Enter" && doSearch()}
-                    placeholder={field.ph}
-                    style={{
-                      flex: "1 1 auto", minWidth: 0, width: "100%", background: "var(--bg)", border: "1px solid var(--border-bright)",
-                      borderRadius: "4px", padding: "9px 12px", color: "var(--text)",
-                      fontSize: "0.95rem", fontFamily: "'Space Mono', monospace", outline: "none",
-                    }}
-                  />
-                  {field.unit && field.setUnit && (() => { const setU = field.setUnit; return (
-                    <select value={field.unit} onChange={e => setU(e.target.value as AngUnit)}
+            <div style={{ display: "flex", gap: "10px", alignItems: "flex-end", flexWrap: "wrap" }}>
+              <div style={{ flex: "0 0 auto" }}>
+                <label style={LBL}>SHAPE</label>
+                <div style={{ display: "inline-flex", border: "1px solid var(--border-bright)", borderRadius: "4px", overflow: "hidden" }}>
+                  {(["circle", "box"] as const).map(sh => (
+                    <button key={sh} type="button" onClick={() => setShapeInput(sh)} className="mono"
+                      title={sh === "circle" ? "Cone search: all sources within a radius" : "Box search: all sources in a width × height box centered on the position, edges along RA/Dec"}
+                      style={{ padding: "9px 12px", fontSize: "0.8rem", border: "none", cursor: "pointer",
+                        background: shapeInput === sh ? "var(--accent-dim)" : "var(--bg)",
+                        color: shapeInput === sh ? "var(--accent)" : "var(--text-dim)" }}>
+                      {sh === "circle" ? "○ circle" : "□ box"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {sizes.map(field => (
+                <div key={field.label} style={{ flex: "0 1 220px", minWidth: 0 }}>
+                  <label style={LBL}>{field.label.toUpperCase()}</label>
+                  <div style={{ display: "flex", gap: "4px" }}>
+                    <input type="text" value={field.val} onChange={e => field.set(e.target.value)}
+                      onKeyDown={e => e.key === "Enter" && doSearch()} placeholder={field.ph} style={INP} />
+                    <select value={field.unit} onChange={e => field.setUnit(e.target.value as AngUnit)}
                       aria-label={`${field.label} units`} className="mono"
                       style={{ flex: "0 0 auto", background: "var(--bg)", border: "1px solid var(--border-bright)",
                         borderRadius: "4px", padding: "0 6px", color: "var(--text)", fontSize: "0.8rem", cursor: "pointer" }}>
                       {ANG_UNITS.map(a => <option key={a.u} value={a.u}>{a.label}</option>)}
                     </select>
-                  ); })()}
+                  </div>
                 </div>
-              </div>
-            ))}
-            <SearchButton onClick={doSearch} loading={status === "searching"} />
+              ))}
+              <SearchButton onClick={doSearch} loading={status === "searching"} />
+            </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* Upload list */}
         {mode === "upload" && (
