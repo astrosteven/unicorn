@@ -6,7 +6,7 @@
 // committed to public/searchindex/ and its Corral Legacy/<dir>/v1.0/ tree is up.
 export const CATALOG_VERSIONS = ["1.0", "0.99"];
 export const DEFAULT_CATALOG_VERSION = "1.0";
-export const V10_FIELDS = new Set<string>(["GOODS-N", "NGDEEP", "CEERS", "EGS"]);
+export const V10_FIELDS = new Set<string>(["GOODS-N", "NGDEEP", "CEERS", "EGS", "PRIMER-UDS", "A2744"]);
 const VERSION_KEY = "unicorn_catalog_version";
 
 export function activeCatalogVersion(): string {

@@ -6,12 +6,12 @@ import Image from "next/image";
 const FIELDS = [
   { name: "CEERS",          count: 189206,  full: "Cosmic Evolution Early Release Science — Extended Groth Strip (single-tile reduction)" },
   { name: "EGS",            count: 304895,  full: "Extended Groth Strip — tiled reduction" },
-  { name: "PRIMER-UDS",     count: 377276,  full: "Public Release IMaging for Extragalactic Research — Ultra Deep Survey" },
+  { name: "PRIMER-UDS",     count: 350004,  full: "Public Release IMaging for Extragalactic Research — Ultra Deep Survey" },
   { name: "PRIMER-COSMOS",  count: 444712,  full: "Public Release IMaging for Extragalactic Research — COSMOS" },
   { name: "GOODS-S",        count: 343967,  full: "Great Observatories Origins Deep Survey South (JADES DR5)" },
   { name: "GOODS-N",        count: 257201,  full: "Great Observatories Origins Deep Survey North (JADES DR5)" },
   { name: "NGDEEP",         count: 37943,   full: "Next Generation Deep Extragalactic Exploratory Public Survey" },
-  { name: "Abell 2744",     count: 120576,  full: "Abell 2744 Galaxy Cluster" },
+  { name: "Abell 2744",     count: 165027,  full: "Abell 2744 Galaxy Cluster" },
   { name: "COSMOS",         count: 1823849, full: "Cosmic Evolution Survey" },
 ];
 const TOTAL_SOURCES = FIELDS.reduce((s, f) => s + f.count, 0);
