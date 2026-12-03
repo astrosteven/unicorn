@@ -35,6 +35,10 @@
 #   SRC_ROOTS   space-sep roots holding each field's <…>/Results/web/cards
 #               (default: Adonalsium's catalog roots — EDIT to match this machine)
 #   FITSGL_ROOT fitsgl tile tree: <FITSGL_ROOT>/<prefix>/…
+#   RELEASES    catalog releases to mirror for SOURCE=corral cards (default: "v0.99 v1.0").
+#               v0.99 cards live at the original flat Legacy/<DIR>/web/cards; every later release
+#               at Legacy/<DIR>/v<ver>/web/cards (2026-12-02). A release a field doesn't have yet
+#               (no cards manifest on Corral) is skipped, not an error.
 set -euo pipefail
 
 R2_REMOTE="${R2_REMOTE:-r2}"
@@ -42,6 +46,8 @@ R2_BUCKET="${R2_BUCKET:-unicorn-web}"
 SRC_ROOTS="${SRC_ROOTS:-$HOME/Research/UNICORN /Volumes/Braize/UNICORN /Volumes/Nalthis/UNICORN /Volumes/Threnody/UNICORN}"
 FITSGL_ROOT="${FITSGL_ROOT:-$HOME/Research/UNICORN/WebFiles/fitsgl_rebuild}"
 SOURCE="${SOURCE:-local}"
+RELEASES="${RELEASES:-v0.99 v1.0}"
+rel_sub() { [ "$1" = "v0.99" ] && echo "" || echo "/$1"; }   # release → path segment after Legacy/<DIR>
 CORRAL_HOST="${CORRAL_HOST:-https://web.corral.tacc.utexas.edu}"
 case "$SOURCE" in local|corral) ;; *) echo "SOURCE must be 'local' or 'corral' (got '$SOURCE')"; exit 2;; esac
 
@@ -93,20 +99,29 @@ want_field() {   # $1=field ; no filter args ⇒ all
 }
 
 sync_cards_corral() {
-  echo "── Scope A (from Corral): $CORRAL_HOST/unicorn/Catalogs/Legacy/<FIELD>/web/cards → r2://${R2_BUCKET}/… ──"
-  local pfx d fld
+  echo "── Scope A (from Corral): $CORRAL_HOST/unicorn/Catalogs/Legacy/<FIELD>[/v<ver>]/web/cards → r2://${R2_BUCKET}/…  (releases: $RELEASES) ──"
+  local pfx d fld rel sub fail=0
   for pfx in $ALL_PREFIXES; do
     d=$(pfx_to_dir "$pfx"); fld=$(pfx_to_field "$pfx")
     want_field "$fld" || continue
-    echo "  [$fld]  corral:Legacy/$d/web/cards"
-    retry3 r2sync ":http:/unicorn/Catalogs/Legacy/${d}/web/cards" \
-      "${R2_REMOTE}:${R2_BUCKET}/Catalogs/Legacy/${d}/web/cards"
+    for rel in $RELEASES; do
+      sub=$(rel_sub "$rel")
+      # skip a release this field doesn't have on Corral yet (no manifest) instead of failing the run
+      if ! curl -fsSI --retry 3 --retry-all-errors --retry-delay 20 --max-time 120 -o /dev/null \
+           "$CORRAL_HOST/unicorn/Catalogs/Legacy/${d}${sub}/web/cards/${pfx}_cards.manifest.json"; then
+        echo "  [$fld $rel]  no cards manifest on Corral — skipped"; continue
+      fi
+      echo "  [$fld $rel]  corral:Legacy/${d}${sub}/web/cards"
+      retry3 r2sync ":http:/unicorn/Catalogs/Legacy/${d}${sub}/web/cards" \
+        "${R2_REMOTE}:${R2_BUCKET}/Catalogs/Legacy/${d}${sub}/web/cards" || fail=1
+    done
   done
+  [ "$fail" = 0 ] || { echo "  !! some card syncs failed (see above)"; exit 1; }
 }
 
 # Pass 1: discover local web/cards dirs → lines "DIR<TAB>FIELD<TAB>path" (nothing uploaded yet).
 discover_local_cards() {
-  local root cdir bin cand pfx d fld
+  local root cdir bin cand pfx d fld ver
   for root in $SRC_ROOTS; do
     [ -d "$root" ] || continue
     # prune backup / comparison trees (e.g. v0991_prenoise_backup/, code_backups/, v099_compare/)
@@ -123,7 +138,14 @@ discover_local_cards() {
       d=$(pfx_to_dir "$pfx"); fld=$(pfx_to_field "$pfx")
       [ -n "$d" ] || { echo "  ?? unknown prefix '$pfx' in $cdir — skipping" >&2; continue; }
       want_field "$fld" || continue
-      printf '%s\t%s\t%s\n' "$d" "$fld" "$cdir"
+      # release of these cards = version in the sibling <prefix>_search_v<ver>.json[.gz] that
+      # webprep wrote next to them; v0.99 → flat Legacy/<DIR>, later → Legacy/<DIR>/v<ver>
+      ver=""
+      for cand in "$cdir"/../"${pfx}"_search_v*.json.gz "$cdir"/../"${pfx}"_search_v*.json; do
+        [ -e "$cand" ] && { ver=$(basename "$cand"); ver=${ver#"${pfx}"_search_v}; ver=${ver%%.json*}; break; }
+      done
+      [ -n "$ver" ] || { echo "  ?? no ${pfx}_search_v*.json next to $cdir — release unknown, skipping" >&2; continue; }
+      printf '%s\t%s\t%s\n' "${d}$(rel_sub "v$ver")" "$fld v$ver" "$cdir"
     done < <(find "$root" -type d \( -iname '*backup*' -o -iname '*_compare' \) -prune \
                -o -type d -path "*/Results/web/cards" -print 2>/dev/null)
   done
@@ -131,7 +153,7 @@ discover_local_cards() {
 
 sync_cards() {
   [ "$SOURCE" = "corral" ] && { sync_cards_corral; return; }
-  echo "── Scope A: web/cards → r2://${R2_BUCKET}/Catalogs/Legacy/<FIELD>/web/cards ──"
+  echo "── Scope A: web/cards → r2://${R2_BUCKET}/Catalogs/Legacy/<FIELD>[/v<ver>]/web/cards ──"
   local plan dups d fld cdir
   plan=$(discover_local_cards)
   [ -n "$plan" ] || { echo "  !! no web/cards dirs found under: $SRC_ROOTS"; echo "     set SRC_ROOTS for this machine (or SOURCE=corral)."; exit 1; }
@@ -144,7 +166,7 @@ sync_cards() {
     exit 1
   fi
   while IFS=$'\t' read -r d fld cdir; do
-    echo "  [$fld]  $cdir"
+    echo "  [$fld]  $cdir  →  Legacy/${d}/web/cards"
     r2sync "$cdir" "${R2_REMOTE}:${R2_BUCKET}/Catalogs/Legacy/${d}/web/cards"
   done <<< "$plan"
 }
