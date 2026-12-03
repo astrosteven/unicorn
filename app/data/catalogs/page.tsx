@@ -48,6 +48,7 @@ type Field = {
   ancillaryTiles?: string[]; // tiled fields with PER-TILE ancillary products (e.g. EGS: ["ne","sw"]); no segmap
   tiledDir?: string;        // many-tile field: per-tile ancillary products live in this subdir, surfaced as a browse link
   db?: boolean;             // Dense-Basis FITS published for this release (default true)
+  mergedArea?: boolean;     // tiled field: merged-footprint <field>_area.txt (tile overlaps counted once; v1.0+)
   completeness?: boolean;   // point-source completeness file published for this release (default true)
 };
 
@@ -75,6 +76,7 @@ const V10_VARIANTS: Record<string, string[]> = {
 };
 const FIELDS_V10: Field[] = FIELDS_V099.map(f => ({
   ...f, version: "1.0", available: V10_FIELDS.has(f.name), db: false, completeness: false,
+  mergedArea: f.id === "egs" || f.id === "cosmos",
   variants: V10_VARIANTS[f.id] ?? f.variants,
 }));
 // Back-compat name: the current release.
@@ -275,6 +277,16 @@ function fieldFiles(field: Field): FileRow[] {
       size: size("completeness"),
     },
   );
+
+  // Tiled fields (v1.0+): area of the MERGED catalogue's footprint, per (tile, depth tier), with tile overlaps
+  // counted once — use this (not a sum of the per-tile area files) for number densities.
+  if (field.mergedArea) files.push({
+    label: "Survey Area (merged)",
+    desc: "Effective area of the merged catalogue per tile and depth tier (arcmin²), tile overlaps counted once — use for number densities",
+    file: `${f}_area.txt`,
+    href: `${base}/${f}_area.txt`,
+    size: "—",
+  });
 
   // Many-tile field (COSMOS, 20 tiles × 5 products = 100 files): surface them as a single browse
   // link into the tiled_files/ subdir rather than 100 individual rows.

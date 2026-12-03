@@ -157,7 +157,7 @@ export default function ReadmePage() {
       <P>A field/version folder contains:</P>
       <DefList items={[
         [<C key="p">{"<field>_photom_v<ver>.fits"}</C>, "the photometry catalog (main table in ext 1; shared aperture-diameter vector in ext 2)."],
-        [<C key="a">{"<field>_area.txt"}</C>, "area in sq. arcmin, tabulated per depth tier (SW+LW area from 115+150+200+277+356; LW-only from 277+356)."],
+        [<C key="a">{"<field>_area.txt"}</C>, "area in sq. arcmin per depth tier, three columns: SW only (F115W+F150W+F200W), LW only (F277W+F356W+F444W), and selectable (F115W+F150W+F277W+F356W+F444W, the footprint where sources can enter the selected sample — use this for number densities). Tiled fields (EGS, COSMOS) list it per tile and tier for the merged catalogue, with tile overlaps counted once; v0.99 files had two columns with different definitions."],
         [<C key="d">{"<field>_5sig-depths_v<ver>.txt"}</C>, "estimated 5σ point-source depths per filter, per depth tier (99 = no valid data in that tier)."],
         [<C key="f">Flags/</C>, <><C>{"<field>_detectionflags_v<ver>.fits"}</C> and <C>{"<field>_selectionflags_v<ver>.fits"}</C>.</>],
         [<C key="s">{"<field>_selected_v<ver>.fits"}</C>, "the ready-made “UNICORN-selected” high-z sample (see below)."],

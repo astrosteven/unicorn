@@ -161,13 +161,16 @@ function UnicornHome() {
           gap: "2rem",
         }}>
           {[
-            // Area stats: summed over every field's depth tiers (F277W 5σ depth, LW area), incl. EGS
-            // NE/SW + COSMOS's 20 tiles. Total 3,503 arcmin²; >29 = 1,297; >30 = 275 (2026-10 v0.99).
+            // Area stats (2026-12-03, v1.0): the sky UNION of every catalogue's LW footprint (F277W+F356W+F444W
+            // coverage), each patch counted once at the deepest F277W 5σ depth any catalogue reaches there (CEERS
+            // within EGS, NGDEEP within GOODS-S, PRIMER-COSMOS within COSMOS, tile overlaps). 2,133 arcmin²;
+            // >29 = 872; >30 = 128 (v099_compare/area_test/landing_union.py). The old 0.97 / 0.36 / 0.08 deg²
+            // summed per-tile/per-field areas (overlaps counted twice) and counted COSMOS area with no F356W.
             { label: "Survey Fields",   value: String(FIELDS.length) },
             { label: "Total Sources",   value: TOTAL_SOURCES.toLocaleString() },
-            { label: "Total Area",      value: "0.97 deg²" },
-            { label: "Depth (5σ) > 29", value: "0.36 deg²" },
-            { label: "Depth (5σ) > 30", value: "0.08 deg²" },
+            { label: "Total Area",      value: "0.59 deg²" },
+            { label: "Depth (5σ) > 29", value: "0.24 deg²" },
+            { label: "Depth (5σ) > 30", value: "0.04 deg²" },
           ].map(s => (
             <div key={s.label}>
               <div className="mono" style={{
