@@ -1,5 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
+import { IS_SPAM } from "@/lib/site";
+import SpamHome from "./SpamHome";
 
 // `count` = number of sources in each field's current catalog (v1.0 where live, else v0.99) (keep in sync with the data-overview
 // FIELDS in app/data/page.tsx). TOTAL_SOURCES is derived, so the headline stat updates automatically.
@@ -38,7 +40,7 @@ const UPDATES: { date: string; title: string; body: string }[] = [
     body: "Query by magnitude, S/N, flux, or color in any band — and find famous sources (Maisie's Galaxy, GN-z11, …) by name." },
 ];
 
-export default function Home() {
+function UnicornHome() {
   return (
     <main style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
 
@@ -253,4 +255,9 @@ export default function Home() {
 
     </main>
   );
+}
+
+// SPAM-mode build: the SPAM home page instead (app/SpamHome.tsx).
+export default function Home() {
+  return IS_SPAM ? <SpamHome /> : <UnicornHome />;
 }

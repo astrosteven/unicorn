@@ -1,4 +1,5 @@
 "use client";
+import { BASE_PATH, IS_SPAM } from "@/lib/site";
 import { useEffect, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
@@ -32,7 +33,23 @@ function meets(role: Role | null, min: Role | null): boolean {
   return RANK[role] >= RANK[min];
 }
 
+// The public SPAM site (SPAM-mode build): no login gate, no role-based nav, no disclaimer — its nav
+// and footer come from the root layout (app/SpamShell.tsx). Only the release notice is kept.
 export default function DataLayout({ children }: { children: React.ReactNode }) {
+  return IS_SPAM ? <SpamDataLayout>{children}</SpamDataLayout> : <UnicornDataLayout>{children}</UnicornDataLayout>;
+}
+
+function SpamDataLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  return (
+    <>
+      <OldReleaseNotice hide={pathname.startsWith("/data/search") || pathname.startsWith("/data/catalogs")} />
+      {children}
+    </>
+  );
+}
+
+function UnicornDataLayout({ children }: { children: React.ReactNode }) {
   const router   = useRouter();
   const pathname = usePathname();
   const { session, role, loading } = useProfile();
@@ -98,7 +115,7 @@ export default function DataLayout({ children }: { children: React.ReactNode }) 
       }}>
         <div style={{ display: "flex", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
           <Link href="/data" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: "10px" }}>
-            <Image src="/unicorn/logo.png" alt="UNICORN" width={30} height={30} style={{ objectFit: "contain" }} />
+            <Image src={`${BASE_PATH}/logo.png`} alt="UNICORN" width={30} height={30} style={{ objectFit: "contain" }} />
             <span className="mono" style={{
               fontSize: "1.05rem", fontWeight: 700, letterSpacing: "0.12em",
               background: "linear-gradient(135deg, var(--lavender), var(--pink))",

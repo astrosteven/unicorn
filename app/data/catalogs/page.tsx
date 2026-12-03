@@ -1,4 +1,5 @@
 "use client";
+import { BASE_PATH, IS_SPAM, SITE_FIELDS } from "@/lib/site";
 import { CATALOG_NOTES, groupCatalogs } from "@/lib/fieldGroups";
 import { V10_FIELDS } from "@/lib/catalogVersion";
 import { useState, useEffect } from "react";
@@ -12,8 +13,11 @@ const LEGACY_PARENT = "Legacy/";
 const TOP_LEVEL_FIELD_IDS = new Set<string>([]);
 // 2026-12-02: every release has its own Corral folder, Legacy/<dir>/v<version>/ (v0.99 = hard-linked
 // copy of the original flat Legacy/<dir>/ files, so its links survive when the flat copies go).
-const catBase = (field: { id: string; dir: string; version: string }) =>
-  `${BASE_URL}/${TOP_LEVEL_FIELD_IDS.has(field.id) ? "" : LEGACY_PARENT}${field.dir}/v${field.version}`;
+// SPAM-mode build: the SPAM release tree, unicorn/spam/v<version>/ (CEERS only).
+const SPAM_URL = "https://web.corral.tacc.utexas.edu/unicorn/spam";
+const catBase = (field: { id: string; dir: string; version: string }) => IS_SPAM
+  ? `${SPAM_URL}/v${field.version}`
+  : `${BASE_URL}/${TOP_LEVEL_FIELD_IDS.has(field.id) ? "" : LEGACY_PARENT}${field.dir}/v${field.version}`;
 
 // Photo-z variants. The FITS filename is identical in every variant dir
 // (<prefix>_photz_v<ver>.fits); only the Corral SUBDIRECTORY changes.
@@ -48,7 +52,7 @@ type Field = {
 };
 
 // The v0.99 release (previous): all nine fields, public Corral tree unicorn/Catalogs/Legacy/<DIR>/v0.99/.
-const FIELDS_V099: Field[] = [
+const ALL_FIELDS_V099: Field[] = [
   { id: "ceers",         name: "CEERS",         dir: "CEERS",         prefix: "ceers",        version: "0.99", available: true, variants: WITH_WFC3, programs: ["CEERS", "SPAM", "MINERVA", "CAPERS"] },
   { id: "egs",           name: "EGS",           dir: "EGS",           prefix: "egs",          version: "0.99", available: true, variants: WITH_WFC3, programs: ["CEERS", "SPAM", "MINERVA", "CAPERS"], ancillaryTiles: ["ne", "sw"] },
   { id: "goods-s",       name: "GOODS-S",       dir: "GOODSS",        prefix: "goodss",       version: "0.99", available: true, variants: WITH_WFC3 },
@@ -59,6 +63,8 @@ const FIELDS_V099: Field[] = [
   { id: "a2744",         name: "A2744",         dir: "A2744",         prefix: "a2744",        version: "0.99", available: true, variants: NO_WFC3 },
   { id: "cosmos",        name: "COSMOS",        dir: "COSMOS",        prefix: "cosmos",       version: "0.99", available: true, variants: NO_WFC3, ancillary: false, tiledDir: "tiled_files" },
 ];
+// SPAM: CEERS only, and its v0.99 release never included the Dense-Basis file (checked on Corral 2026-12-03).
+const FIELDS_V099 = SITE_FIELDS ? ALL_FIELDS_V099.filter(f => SITE_FIELDS!.has(f.name)).map(f => ({ ...f, db: false })) : ALL_FIELDS_V099;
 
 // The v1.0 release (current). Fields are listed in V10_FIELDS (lib/catalogVersion.ts) as they go
 // live; the rest show "coming soon" here and keep their v0.99 under Previous releases. Not yet in
@@ -100,25 +106,25 @@ const PROJECT_FILES = [
   {
     label: "Tutorial Notebook",
     desc: "Jupyter notebook: reading catalogs, plotting photometry, SED reconstruction, P(z)",
-    href: `/unicorn/unicorn_example.ipynb`,
+    href: IS_SPAM ? `${BASE_PATH}/spam_example.ipynb` : `${BASE_PATH}/unicorn_example.ipynb`,
     size: "~36 KB",
   },
   {
     label: "Templates — Fiducial",
     desc: "LAZY SED template library used for fiducial photo-z fits",
-    href: `${BASE_URL}/Legacy/CEERS/v1.0/unicorn_templates_fiducial.fits`,
+    href: `${IS_SPAM ? `${SPAM_URL}/v1.0` : `${BASE_URL}/Legacy/CEERS/v1.0`}/unicorn_templates_fiducial.fits`,
     size: "1.2 GB",
   },
   {
     label: "Templates — EELG",
     desc: "LAZY SED template library for the EELG photo-z variant",
-    href: `${BASE_URL}/Legacy/CEERS/v1.0/unicorn_templates_eelg.fits`,
+    href: `${IS_SPAM ? `${SPAM_URL}/v1.0` : `${BASE_URL}/Legacy/CEERS/v1.0`}/unicorn_templates_eelg.fits`,
     size: "1.3 GB",
   },
   {
     label: "Templates — LRD",
     desc: "LAZY SED template library for the LRD photo-z variant",
-    href: `${BASE_URL}/Legacy/CEERS/v1.0/unicorn_templates_lrd.fits`,
+    href: `${IS_SPAM ? `${SPAM_URL}/v1.0` : `${BASE_URL}/Legacy/CEERS/v1.0`}/unicorn_templates_lrd.fits`,
     size: "1.4 GB",
   },
 ];
@@ -142,7 +148,16 @@ function fieldFiles(field: Field): FileRow[] {
   // COSMOS note: the site serves the no-VIS solution, but at v0.99 the files no longer carry a
   // _novis suffix (no-VIS IS the default naming). COSMOS is tiled and has no segmap/PSFs/depths/
   // area/completeness on the public tree (ancillary:false), so it flows through the generic path.
+  // SPAM lists the catalog README first (it has no Catalog Guide page).
+  const readme: FileRow[] = IS_SPAM ? [{
+    label: "README",
+    desc: "Column descriptions, data model, selection criteria, and version history",
+    file: `${f}_unicorn.readme`,
+    href: `${base}/${f}_unicorn.readme`,
+    size: "—",
+  }] : [];
   const files: FileRow[] = [
+    ...readme,
     {
       label: "Photometry",
       desc: "Source positions, morphology, fluxes in all filters (Kron + 12 circular apertures; ext 2 lists aperture diameters)",
@@ -425,7 +440,7 @@ export default function CatalogsPage() {
                     }}>
                       {field.available ? `v${field.version}` : `v${field.version} coming soon`}
                     </span>
-                    {CATALOG_NOTES[field.prefix]?.tag && (
+                    {!IS_SPAM && CATALOG_NOTES[field.prefix]?.tag && (
                       <span style={{ fontSize: "0.74rem", color: "var(--text-dim)" }}>
                         {CATALOG_NOTES[field.prefix]!.tag}
                       </span>
@@ -448,7 +463,7 @@ export default function CatalogsPage() {
                     borderTop: "1px solid var(--border)",
                     padding: "0.5rem 0",
                   }}>
-                    {CATALOG_NOTES[field.prefix]?.about && (
+                    {!IS_SPAM && CATALOG_NOTES[field.prefix]?.about && (
                       <div style={{
                         margin: "0.5rem 1.25rem 0.75rem", padding: "0.65rem 0.9rem", borderRadius: "6px",
                         background: "rgba(176,124,198,0.08)", border: "1px solid var(--border)",
@@ -534,15 +549,16 @@ export default function CatalogsPage() {
       {/* Header */}
       <div style={{ marginBottom: "2.5rem" }}>
         <h1 className="page-title" style={{ fontSize: "2rem", color: "var(--text)", marginBottom: "6px" }}>
-          Catalogs
+          {IS_SPAM ? "Download" : "Catalogs"}
         </h1>
         <p style={{ color: "var(--text-muted)", fontSize: "0.95rem", maxWidth: "640px" }}>
-          All UNICORN data products are FITS binary tables with embedded column descriptions
+          All {IS_SPAM ? "SPAM" : "UNICORN"} data products are FITS binary tables with embedded column descriptions
           and units. The current release is <span className="mono" style={{ color: "var(--accent)" }}>v1.0</span>;
-          catalogs still being finished say so, and the previous release (v0.99) is kept
+          {IS_SPAM ? "the" : "catalogs still being finished say so, and the"} previous release (v0.99) is kept
           under <a href="#previous-releases" onClick={() => setPrevOpen(true)} style={{ color: "var(--accent2)", textDecoration: "none" }}>Previous releases</a>.
-          See the <a href="/unicorn/data/readme" style={{ color: "var(--accent2)", textDecoration: "none" }}>Catalog Guide</a> for
-          full column &amp; format documentation (always current).
+          {IS_SPAM ? <>See the README for full documentation.</> : <>
+          See the <a href={`${BASE_PATH}/data/readme`} style={{ color: "var(--accent2)", textDecoration: "none" }}>Catalog Guide</a> for
+          full column &amp; format documentation (always current).</>}
         </p>
         <button onClick={allScript} className="mono" style={{ marginTop: "14px", background: "var(--accent-dim)", color: "var(--accent)", border: "1px solid rgba(196,144,216,0.35)", borderRadius: "5px", padding: "9px 16px", fontSize: "0.8rem", cursor: "pointer" }}>
           ↓ Download script — all fields (v1.0)
@@ -562,8 +578,8 @@ export default function CatalogsPage() {
           CITATION
         </span>
         <span style={{ marginLeft: "12px" }}>
-          If you use UNICORN data products, please cite{" "}
-          <span style={{ color: "var(--text)" }}>Finkelstein et al. (in prep)</span>.
+          If you use {IS_SPAM ? "SPAM" : "UNICORN"} data products, please cite{" "}
+          <span style={{ color: "var(--text)" }}>{IS_SPAM ? <>Larson &amp; Davis et al. 2026</> : "Finkelstein et al. (in prep)"}</span>.
         </span>
       </div>
 
@@ -604,11 +620,11 @@ export default function CatalogsPage() {
             PER-FIELD CATALOGS
           </span>
         </div>
-        <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", margin: "-0.75rem 0 1.25rem", lineHeight: 1.5 }}>
+        {!IS_SPAM && <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", margin: "-0.75rem 0 1.25rem", lineHeight: 1.5 }}>
           Grouped by sky field. In EGS, COSMOS and GOODS-S, the full-field catalog also covers the
           sub-region catalog listed beneath it (CEERS, PRIMER-COSMOS, NGDEEP), so most of those sources
           appear in both catalogs with different IDs. Open a catalog for which one to use.
-        </p>
+        </p>}
 
         {fieldList(FIELDS, "cur")}
       </section>
@@ -623,7 +639,7 @@ export default function CatalogsPage() {
           v0.99 (October 2026) is superseded by v1.0 and kept unchanged for reproducibility. Object IDs
           can differ between releases, so match sources by RA/Dec. To browse v0.99 in Search and Explore,
           pick <span className="mono">v0.99</span> in the catalog-release menu on
-          the <a href="/unicorn/data/search" style={{ color: "var(--accent2)", textDecoration: "none" }}>Search</a> page.
+          the <a href={`${BASE_PATH}/data/search`} style={{ color: "var(--accent2)", textDecoration: "none" }}>Search</a> page.
         </p>
         <button onClick={() => makeScript(FIELDS_V099.filter(f => f.available).flatMap(withDir), "all fields v0.99")} className="mono" style={{ marginBottom: "14px", background: "var(--accent-dim)", color: "var(--accent)", border: "1px solid rgba(196,144,216,0.35)", borderRadius: "5px", padding: "7px 14px", fontSize: "0.75rem", cursor: "pointer" }}>
           ↓ Download script — all fields (v0.99)

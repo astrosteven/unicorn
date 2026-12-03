@@ -1,4 +1,5 @@
 "use client";
+import { BASE_PATH, IS_SPAM, SITE_FIELDS } from "@/lib/site";
 // Shared object-card module: the data-wiring layer (field registry, index/zgrid/
 // per-object fetch with caching) plus the card renderer (SED + P(z) plots, cutout
 // montages, ResultCard). Imported by BOTH the Search page and the Explore/Map page
@@ -191,7 +192,9 @@ export function RgbStamp({ url }: { url: string }) {
 }
 
 // ---- data wiring -----------------------------------------------------------
-export const CORRAL_DEFAULT = "https://web.corral.tacc.utexas.edu/unicorn/Catalogs";
+// SPAM-mode build: the SPAM release tree is unicorn/spam/v<ver>/ (not under Catalogs/), so the
+// Corral root is one level up and fieldCatDir() returns "spam/v<ver>".
+export const CORRAL_DEFAULT = IS_SPAM ? "https://web.corral.tacc.utexas.edu/unicorn" : "https://web.corral.tacc.utexas.edu/unicorn/Catalogs";
 // Optional fast mirror of the per-object CARD files (web/cards/) on Cloudflare R2 (zero egress,
 // CDN-fronted → not subject to Corral/TACC latency). EMPTY = disabled (read everything from Corral).
 // When set to the R2 public base — same path layout as Corral, i.e. ".../Catalogs" with the bucket
@@ -213,6 +216,7 @@ const TOP_LEVEL_FIELDS = new Set<string>([]);
 // 2026-12-02: releases are versioned on Corral. v1.0 lives in Legacy/<dir>/v1.0/; v0.99 is read from
 // the original flat Legacy/<dir>/ (its R2-mirrored card keys; a hard-linked copy also sits in v0.99/).
 export function fieldCatDir(fc: { field: string; dir: string; version?: string }): string {
+  if (IS_SPAM) return `spam/v${fc.version ?? "1.0"}`;   // unicorn/spam/v0.99/ and unicorn/spam/v1.0/
   const sub = fc.version && fc.version !== "0.99" ? `/v${fc.version}` : "";
   return (TOP_LEVEL_FIELDS.has(fc.field) ? "" : LEGACY_PARENT) + fc.dir + sub;
 }
@@ -223,7 +227,7 @@ const fieldVersion = fieldReleaseVersion;
 // The search index + zgrid are served from the site itself (GitHub Pages / Fastly
 // CDN) — fast + edge-cached for everyone — while the 174k per-object files stay on
 // Corral. Index files live in public/searchindex/ (see scripts/make_web_index.py).
-export const INDEX_BASE = "/unicorn/searchindex";
+export const INDEX_BASE = `${BASE_PATH}/searchindex`;
 
 // ---- campfire spec-z sidecar ----------------------------------------------
 // A daily job (scripts/refresh_campfire_specz.py) cross-matches campfire's public
@@ -266,7 +270,7 @@ export function corralBase(): string {
 // (public/searchindex/); per-object cards + stamps come from Corral (unicorn/<dir>/web/).
 // Each field carries its own version — fields release on independent cadences.
 // `available` gates a field in the UI; flip to true once its index is committed.
-export const SEARCH_FIELDS: { field: string; dir: string; prefix: string; version: string; available: boolean }[] = [
+const ALL_SEARCH_FIELDS: { field: string; dir: string; prefix: string; version: string; available: boolean }[] = [
   { field: "CEERS",         dir: "CEERS",         prefix: "ceers",        version: fieldVersion("CEERS"), available: true },
   { field: "GOODS-S",       dir: "GOODSS",        prefix: "goodss",       version: fieldVersion("GOODS-S"), available: true },
   { field: "GOODS-N",       dir: "GOODSN",        prefix: "goodsn",       version: fieldVersion("GOODS-N"), available: true },
@@ -277,6 +281,8 @@ export const SEARCH_FIELDS: { field: string; dir: string; prefix: string; versio
   { field: "PRIMER-UDS",    dir: "PRIMER-UDS",    prefix: "primeruds",    version: fieldVersion("PRIMER-UDS"), available: true },
   { field: "COSMOS",        dir: "COSMOS",        prefix: "cosmos",       version: fieldVersion("COSMOS"), available: true },
 ];
+// The SPAM-mode build serves CEERS only.
+export const SEARCH_FIELDS = SITE_FIELDS ? ALL_SEARCH_FIELDS.filter(f => SITE_FIELDS!.has(f.field)) : ALL_SEARCH_FIELDS;
 
 export type FieldConfig = typeof SEARCH_FIELDS[0];
 
@@ -548,7 +554,8 @@ export async function loadInspect(fc: FieldConfig): Promise<InspectOverride | nu
   const kept = new Set<number>((data?.kept ?? []).map(Number));
   const inspected = new Set<number>();
   // Merge LIVE decisions from Supabase (best-effort — skipped if signed out / RLS denies).
-  try {
+  // The public SPAM site shows the catalog as published (no login, no live inspection overlay).
+  if (!IS_SPAM) try {
     // Page past PostgREST's 1000-row cap so a field with >1000 decisions doesn't silently drop
     // some (which would revert removed objects to selected in the overlay). Ordered by obj_id.
     const PAGE = 1000;
@@ -635,7 +642,8 @@ export async function loadLabels(): Promise<LabelRec[]> {
         ra: r.ra ?? undefined, dec: r.dec ?? undefined, reference: r.reference ?? undefined,
       }));
     } catch { /* Supabase unreachable — serve just the static labels */ }
-    return [...statics, ...submitted];
+    const all = [...statics, ...submitted];
+    return SITE_FIELDS ? all.filter(l => SITE_FIELDS!.has(l.field)) : all;   // SPAM: CEERS names only
   })();
   _labelsCache = await _labelsPromise;
   return _labelsCache;
@@ -674,7 +682,11 @@ function objWebBases(fc: FieldConfig): string[] {
   const ov = dataOverride();
   if (ov) return [`${ov}/${seg}`];
   const corral = `${CORRAL_DEFAULT}/${seg}`;
-  return R2_BASE ? [`${R2_BASE}/${seg}`, corral] : [corral];
+  // SPAM: R2 holds no spam/ keys — its cards are byte-identical to UNICORN's CEERS cards (spam/v1.0
+  // is a hard-linked copy of Legacy/CEERS/v1.0; spam/v0.99 matches Legacy/CEERS file for file,
+  // checked 2026-12-03), so read those R2 keys and fall back to the SPAM tree on Corral.
+  const r2seg = IS_SPAM ? `Legacy/CEERS${fc.version && fc.version !== "0.99" ? `/v${fc.version}` : ""}/web` : seg;
+  return R2_BASE ? [`${R2_BASE}/${r2seg}`, corral] : [corral];
 }
 
 async function cardMeta(bases: string[], fc: FieldConfig): Promise<{ bucket: number } | null> {

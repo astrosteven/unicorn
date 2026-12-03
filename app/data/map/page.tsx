@@ -1,4 +1,5 @@
 "use client";
+import { IS_SPAM } from "@/lib/site";
 // Explore — an interactive fitsgl WebGL color map of CEERS. Pan/zoom the NIRCam
 // RGB mosaic; every catalog source is drawn as a clickable Kron-ellipse overlay
 // (green = selected, yellow = not) that opens the SAME SED / P(z) ResultCard used by
@@ -272,7 +273,8 @@ export default function MapPage() {
   // Init the full filter state from a shared link so the recipient sees the same filtered sources.
   const [filters, setFilters] = useState<MapFilters>(readSharedFilters);
   // Shared MSA-planning setup to restore (PA/overlays/slit/pointing/footprints), read once.
-  const initialMsa = useMemo(() => readInitialMsa(), []);
+  // SPAM-mode build: no footprint planning, so a shared MSA link restores nothing.
+  const initialMsa = useMemo(() => (IS_SPAM ? null : readInitialMsa()), []);
   // Safety-net: re-apply a shared link's filters after mount (covers the static-prerender case where
   // the useState initializer above ran with window undefined → defaults). Only if still at defaults.
   useEffect(() => {

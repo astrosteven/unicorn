@@ -1,4 +1,5 @@
 "use client";
+import { BASE_PATH, IS_SPAM } from "@/lib/site";
 // Client-only WebGL viewer wrapper around @fitsgl/core's bare <FitsViewer>. Renders
 // the CEERS tile pyramid color map, then draws OUR OWN source overlay as an SVG layer
 // positioned over the viewer canvas: every catalog source (from the site search index)
@@ -645,8 +646,9 @@ export default function MapViewer({
   const [siaf, setSiaf] = useState<SiafFootprints | null>(null);
   const [footprints, setFootprints] = useState<Set<string>>(() => new Set(initialMsa?.fp ?? []));
   useEffect(() => {
+    if (IS_SPAM) return;   // the public SPAM site has no NIRSpec/JWST footprint planning
     let alive = true;
-    fetch("/unicorn/nirspec/siaf_footprints.json")
+    fetch(`${BASE_PATH}/nirspec/siaf_footprints.json`)
       .then(r => (r.ok ? r.json() : null))
       .then(j => { if (alive && j?.instruments) setSiaf(j as SiafFootprints); })
       .catch(() => {});
@@ -767,10 +769,11 @@ export default function MapViewer({
   useEffect(() => {
     let alive = true;
     setV3paData(null);
+    if (IS_SPAM) return;   // allowed-PA lookup is only for the footprint panel (not on SPAM)
     const id = field.field.toLowerCase();   // "CEERS" -> "ceers", "GOODS-S" -> "goods-s"
     const urls = [
       `${corralBase()}/${fieldCatDir(field)}/web/${field.prefix}_v3pa.json`,
-      `/unicorn/nirspec/v3pa/${id}.json`,
+      `${BASE_PATH}/nirspec/v3pa/${id}.json`,
     ];
     (async () => {
       for (const url of urls) {
@@ -2247,7 +2250,7 @@ export default function MapViewer({
     try {
       localStorage.setItem("searchQueue", JSON.stringify({ label: "MSA quadrants", ts: Date.now(), objects }));
     } catch { /* quota — open the search page anyway */ }
-    window.open("/unicorn/data/search?queue=1", "_blank");
+    window.open(`${BASE_PATH}/data/search?queue=1`, "_blank");
   }, [msaSources, field.field]);
 
   // Export the accumulated photometry as CSV — one row per (aperture, band). Columns:
@@ -2497,7 +2500,7 @@ export default function MapViewer({
     if (filters.magMin != null) sp.set("magmin", String(filters.magMin));
     if (filters.magMax != null) sp.set("magmax", String(filters.magMax));
     if (filters.magFilter && filters.magFilter !== DEFAULT_FILTERS.magFilter) sp.set("magfilt", filters.magFilter);
-    const url = `${window.location.origin}/unicorn/data/map?${sp.toString()}`;
+    const url = `${window.location.origin}${BASE_PATH}/data/map?${sp.toString()}`;
     const done = (msg: string) => { setShareMsg(msg); window.setTimeout(() => setShareMsg(""), 3500); };
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(() => done("link copied ✓"), () => { console.log("share link:", url); done("copy failed — see console"); });
     else { console.log("share link:", url); done("see console for link"); }
@@ -3019,7 +3022,8 @@ export default function MapViewer({
             pointer-transparent so the map pans/zooms in the empty space around the panels, while
             this column can be dragged to scroll (touch) and doesn't block map gestures elsewhere. */}
         <div style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "flex-end", minHeight: 0, maxHeight: "100%", overflowY: "auto", overscrollBehavior: "contain", paddingBottom: 28, pointerEvents: "auto", touchAction: "pan-y" }}>
-        <NIRSpecPanel
+        {/* NIRSpec MSA + JWST instrument footprints — not on the public SPAM site. */}
+        {!IS_SPAM && <NIRSpecPanel
           msaOn={msaOn} ifuOn={ifuOn} msaFieldOn={msaFieldOn} paDeg={paDeg} pinned={apLocked}
           msaCount={msaSources.length}
           onMsaCsv={downloadMsaSources} onMsaTable={openMsaInTable}
@@ -3043,7 +3047,7 @@ export default function MapViewer({
           // Pin = LOCK: hide the drag handle so the map pans freely. Never moves the aperture,
           // so pinning/unpinning leaves it exactly where you left it.
           onTogglePin={() => setApLocked(l => !l)}
-        />
+        />}
         <FitsglControls
           title="DISPLAY"
           bands={controlBands}
@@ -3076,7 +3080,8 @@ export default function MapViewer({
           is measured from the right column's box and the panel lands on the right, clipped.
           Its SED + tables get tall, so cap height with an INTERNAL scroll (pointer-events:auto
           so the wheel scrolls it); the container shrink-wraps so it never blocks map panning. */}
-      <div style={{ position: "absolute", top: 12, left: 14, zIndex: 20, maxHeight: "calc(100% - 64px)", overflowY: "auto", pointerEvents: "auto" }}>
+      {/* Click / draw photometry panel (photometry Worker) — not on the public SPAM site. */}
+      {!IS_SPAM &&       <div style={{ position: "absolute", top: 12, left: 14, zIndex: 20, maxHeight: "calc(100% - 64px)", overflowY: "auto", pointerEvents: "auto" }}>
         <PhotometryPanel
           open={photoPanelOpen}
           apertures={photoAps}
@@ -3096,7 +3101,7 @@ export default function MapViewer({
           onDownload={downloadPhoto}
           onAdjust={adjustAperture}
         />
-      </div>
+      </div>}
     </div>
   );
 }
@@ -3212,7 +3217,7 @@ function NIRSpecPanel({
             Overlay JWST apertures, set the <b style={{ color: "var(--text-muted)" }}>PA</b> (this is the
             Aperture PA — request it as the APT ORIENT; the pointing V3PA is also shown), and drag the
             handle to place them. To plan against your own targets, upload a list on{" "}
-            <a href="/unicorn/data/search" style={{ color: "var(--accent)" }}>Search → Upload</a>{" "}
+            <a href={`${BASE_PATH}/data/search`} style={{ color: "var(--accent)" }}>Search → Upload</a>{" "}
             with <i>“plot as-is”</i>. Overlay accuracy ≈0.1″ (set by the imagery); shutter-level MSA
             design still needs MPT.
           </p>

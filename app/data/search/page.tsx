@@ -1,4 +1,5 @@
 "use client";
+import { BASE_PATH, IS_SPAM } from "@/lib/site";
 import VersionMenu from "@/app/data/VersionMenu";
 import { useState, useRef, useEffect, Fragment, type ComponentType } from "react";
 import { flushSync } from "react-dom";
@@ -1181,7 +1182,7 @@ export default function SearchPage() {
     }));
     if (!objs.length) return;
     try { localStorage.setItem("inspectQueue", JSON.stringify({ label: queryInput, ts: Date.now(), objects: objs })); } catch { /* quota */ }
-    window.open("/unicorn/data/inspect", "_blank");
+    window.open(`${BASE_PATH}/data/inspect`, "_blank");
   }
 
   // Save the current query to the signed-in user's PRIVATE list (public.saved_queries) for later
@@ -1228,7 +1229,7 @@ export default function SearchPage() {
     try {
       localStorage.setItem("mapQueue", JSON.stringify({ label: queryInput, ts: Date.now(), objects }));
     } catch { /* quota — open the map anyway (it'll just show all sources) */ }
-    window.open("/unicorn/data/map?queued=1", "_blank");
+    window.open(`${BASE_PATH}/data/map?queued=1`, "_blank");
   }
 
   // How many matched objects land on a fitsgl-mapped field (what "view on map" can show).
@@ -1483,7 +1484,7 @@ export default function SearchPage() {
         localStorage.setItem("mapRawMarkers", JSON.stringify({ field: uploadRawField, ts: Date.now(), coords }));
       } catch { /* quota — non-fatal */ }
       logUsage("upload_raw", { field: uploadRawField, n: coords.length });
-      window.open(`/unicorn/data/map?field=${encodeURIComponent(uploadRawField)}&raw=1`, "_blank");
+      window.open(`${BASE_PATH}/data/map?field=${encodeURIComponent(uploadRawField)}&raw=1`, "_blank");
       setStatus("idle");
       setMatchSummary(`Plotting ${coords.length} coordinate${coords.length === 1 ? "" : "s"} on the ${uploadRawField} map (new tab) ↗`);
       return;
@@ -1857,13 +1858,23 @@ export default function SearchPage() {
   return (
     <main style={{ padding: "3rem 2rem", maxWidth: "960px", margin: "0 auto" }}>
 
+      {/* Data-release note (Steven's wording, 2026-12-03; both UNICORN and SPAM). */}
+      <div role="note" style={{
+        marginBottom: "1.5rem", padding: "0.7rem 1rem", borderRadius: "6px",
+        borderLeft: "3px solid var(--accent)", background: "var(--accent-dim)",
+        fontSize: "0.88rem", lineHeight: 1.55, color: "var(--text)",
+      }}>
+        <b>v1.0</b> available Dec 3rd, 2026. Includes improved astrometry in NIRCam images, and more
+        accurate flux uncertainties. <b>v0.99</b> still available.
+      </div>
+
       {/* Header */}
       <div style={{ marginBottom: "2.5rem" }}>
         <h1 className="page-title" style={{ fontSize: "2rem", color: "var(--text)", marginBottom: "6px" }}>
-          Search
+          {IS_SPAM ? "Query" : "Search"}
         </h1>
         <p style={{ color: "var(--text-muted)", fontSize: "0.95rem" }}>
-          Search across all UNICORN fields by ID, position, uploaded source list, or a
+          {IS_SPAM ? "Search the SPAM catalog" : "Search across all UNICORN fields"} by ID, position, uploaded source list, or a
           SQL-style query on redshift and magnitude. Each match shows photometry, photo-z,
           and a bio plot with the best-fit and low-z model spectra.
         </p>
@@ -1872,7 +1883,7 @@ export default function SearchPage() {
           for fast in-browser search — per-filter queries use the native catalog flux to 4 significant figures
           (derived mag/S/N/color match the catalog to ≲10⁻³; colors use a 1σ upper limit where S/N&lt;1); redshifts,
           M_UV, β and sizes to 3–4 decimals. For full-precision, science-grade values use the FITS catalogs on the{" "}
-          <a href="/unicorn/data/catalogs" style={{ color: "var(--accent2)" }}>Catalogs</a> page. See “Field Search Options”
+          <a href={`${BASE_PATH}/data/catalogs`} style={{ color: "var(--accent2)" }}>Catalogs</a> page. See “Field Search Options”
           below for the per-quantity detail.
         </p>
       </div>
@@ -2216,7 +2227,7 @@ export default function SearchPage() {
                   stored to 4 significant figures — derived mag/S/N/color match the catalog to ≲10⁻³. Redshifts, M_UV,
                   β, sizes and positions are stored to 3–4 decimals. Colors use a 1σ upper limit for any band with
                   S/N&lt;1. For full-precision values use the FITS catalogs on the{" "}
-                  <a href="/unicorn/data/catalogs" style={{ color: "var(--accent2)" }}>Catalogs</a> page.
+                  <a href={`${BASE_PATH}/data/catalogs`} style={{ color: "var(--accent2)" }}>Catalogs</a> page.
                 </div>
               )}
               </div>
@@ -2356,6 +2367,8 @@ export default function SearchPage() {
               style={{ background: "var(--accent-dim)", color: "var(--accent)", border: "1px solid rgba(196,144,216,0.3)", borderRadius: "5px", padding: "7px 14px", fontSize: "0.75rem", cursor: zipping ? "wait" : "pointer" }}>
               {zipping ? `${zipping}…` : `↓ download result cards — 1 image / object (${queryTotal.toLocaleString()})`}
             </button>
+            {/* Login-only handoffs (visual inspector, saved queries) — not on the public SPAM site. */}
+            {!IS_SPAM && <>
             <button onClick={sendToInspector} className="mono"
               title="Open these matched objects in the visual inspector"
               style={{ marginLeft: "8px", background: "var(--accent-dim)", color: "var(--accent2)", border: "1px solid rgba(239,159,205,0.3)", borderRadius: "5px", padding: "7px 14px", fontSize: "0.75rem", cursor: "pointer" }}>
@@ -2366,6 +2379,7 @@ export default function SearchPage() {
               style={{ marginLeft: "8px", background: "var(--accent-dim)", color: "var(--amber)", border: "1px solid rgba(240,192,112,0.3)", borderRadius: "5px", padding: "7px 14px", fontSize: "0.75rem", cursor: "pointer", opacity: session ? 1 : 0.6 }}>
               {saveState === "saving" ? "saving…" : saveState === "saved" ? "✓ saved" : "★ save query"}
             </button>
+            </>}
             <button onClick={downloadRegion} className="mono"
               title="Download a DS9 region file (.reg) — 0.5″ fk5 circles for the full matched list"
               style={{ marginLeft: "8px", background: "var(--accent-dim)", color: "var(--green)", border: "1px solid rgba(126,207,176,0.3)", borderRadius: "5px", padding: "7px 14px", fontSize: "0.75rem", cursor: "pointer" }}>
@@ -2447,7 +2461,7 @@ export default function SearchPage() {
                     <td style={{ padding: "7px 14px", textAlign: "right", color: "var(--accent2)", fontSize: "0.72rem" }}>{open ? "▾ close" : "view →"}</td>
                     <td style={{ padding: "7px 14px", textAlign: "right", fontSize: "0.72rem" }} onClick={e => e.stopPropagation()}>
                       {FITSGL_BASE[r.fc.field]
-                        ? <a href={`/unicorn/data/map?field=${encodeURIComponent(r.fc.field)}&id=${r.id}`} title="Open in the color map (new tab)"
+                        ? <a href={`${BASE_PATH}/data/map?field=${encodeURIComponent(r.fc.field)}&id=${r.id}`} title="Open in the color map (new tab)"
                             target="_blank" rel="noopener"
                             style={{ color: "var(--accent)", textDecoration: "none" }}>map ↗</a>
                         : <span style={{ color: "var(--text-dim)" }}>—</span>}

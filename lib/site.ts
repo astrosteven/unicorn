@@ -1,0 +1,12 @@
+// Which site this build is: the full UNICORN site (default) or the public SPAM site, a
+// SPAM-mode build of this same repo (2026-12-03, Steven). Set at BUILD time only
+// (NEXT_PUBLIC_SITE=spam, see scripts/build_spam.sh) — never changes at runtime.
+// SPAM = CEERS only; pages Home, Catalogs, Explore, Search; public (no login, no login-only
+// tools); no NIRSpec/JWST footprints, no click-photometry; v0.99/v1.0 release menu.
+export const SITE: "unicorn" | "spam" = process.env.NEXT_PUBLIC_SITE === "spam" ? "spam" : "unicorn";
+export const IS_SPAM = SITE === "spam";
+export const SITE_NAME = IS_SPAM ? "SPAM" : "UNICORN";
+/** basePath (must match next.config.ts) — prefix for hard-coded site-relative links. */
+export const BASE_PATH = IS_SPAM ? "/spam" : "/unicorn";
+/** Fields this site serves (SEARCH_FIELDS[].field names). null = all. */
+export const SITE_FIELDS: Set<string> | null = IS_SPAM ? new Set(["CEERS"]) : null;

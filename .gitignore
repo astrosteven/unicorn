@@ -40,3 +40,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 public/searchindex/cosmos_filters_v*.json.gz
+
+# SPAM-mode build output (scripts/build_spam.sh)
+/out-spam
