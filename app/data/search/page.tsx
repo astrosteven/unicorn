@@ -256,6 +256,39 @@ const UPLOAD_MATCH_RADIUS = 0.5;
 // Results-table column carrying the angular separation (arcsec) from the searched position —
 // set on each row's index record by the By-RA/Dec cone search and Upload-List RA/Dec matches.
 const SEP_COL = "sep_arcsec";
+
+// Angular units for the By-RA/Dec radius / box inputs (value × factor = arcsec).
+type AngUnit = "arcsec" | "arcmin" | "deg";
+const ANG_UNITS: { u: AngUnit; label: string; toArcsec: number }[] = [
+  { u: "arcsec", label: "″ arcsec", toArcsec: 1 },
+  { u: "arcmin", label: "′ arcmin", toArcsec: 60 },
+  { u: "deg",    label: "° deg",    toArcsec: 3600 },
+];
+const isAngUnit = (v: unknown): v is AngUnit => v === "arcsec" || v === "arcmin" || v === "deg";
+const toArcsec = (v: number, u: AngUnit) => v * (ANG_UNITS.find(a => a.u === u)?.toArcsec ?? 1);
+const fmtAng = (arcsec: number, u: AngUnit) => {
+  const v = +(arcsec / (ANG_UNITS.find(a => a.u === u)?.toArcsec ?? 1)).toPrecision(6);
+  return u === "deg" ? `${v}°` : u === "arcmin" ? `${v}′` : `${v}″`;
+};
+const D2R = Math.PI / 180, R2AS = 180 / Math.PI * 3600;
+// Exact great-circle separation (haversine; stable at both tiny and large angles), arcsec.
+function greatCircleArcsec(ra1: number, dec1: number, ra2: number, dec2: number): number {
+  const s1 = Math.sin((dec2 - dec1) * D2R / 2), s2 = Math.sin((ra2 - ra1) * D2R / 2);
+  const h = s1 * s1 + Math.cos(dec1 * D2R) * Math.cos(dec2 * D2R) * s2 * s2;
+  return 2 * Math.asin(Math.min(1, Math.sqrt(h))) * R2AS;
+}
+// Gnomonic (tangent-plane) offsets of (ra,dec) about (ra0,dec0), arcsec: xi toward +RA (east),
+// eta toward +Dec — the standard image-plane projection, so a box is a true on-sky rectangle at
+// any size. null for points ≥ 90° away (behind the tangent plane).
+function gnomonicArcsec(ra0: number, dec0: number, ra: number, dec: number): { xi: number; eta: number } | null {
+  const d0 = dec0 * D2R, d = dec * D2R, da = (ra - ra0) * D2R;
+  const cosc = Math.sin(d0) * Math.sin(d) + Math.cos(d0) * Math.cos(d) * Math.cos(da);
+  if (cosc <= 0) return null;
+  return {
+    xi: (Math.cos(d) * Math.sin(da) / cosc) * R2AS,
+    eta: ((Math.cos(d0) * Math.sin(d) - Math.sin(d0) * Math.cos(d) * Math.cos(da)) / cosc) * R2AS,
+  };
+}
 // Value-extractor for a sortable column, keyed by the header label / dynamic queryCol name.
 // Fixed columns read the fixed fields; dynamic queryCols use colGetter on the index row.
 function sortValueGetter(col: string): (m: MatchEntry) => number | string | null {
@@ -773,6 +806,9 @@ export default function SearchPage() {
   const [shapeInput, setShapeInput] = useState<"circle" | "box">("circle");
   const [boxWInput, setBoxWInput] = useState("10");
   const [boxHInput, setBoxHInput] = useState("10");
+  const [radiusUnit, setRadiusUnit] = useState<AngUnit>("arcsec");
+  const [boxWUnit, setBoxWUnit] = useState<AngUnit>("arcsec");
+  const [boxHUnit, setBoxHUnit] = useState<AngUnit>("arcsec");
   const [uploadText, setUploadText] = useState("");
   // Upload "plot as-is": skip the UNICORN cross-match and drop the raw RA/Dec straight on a
   // chosen field's map (a general MSA-planning canvas for any external target list).
@@ -1100,6 +1136,9 @@ export default function SearchPage() {
           if (s.shapeInput === "circle" || s.shapeInput === "box") setShapeInput(s.shapeInput);
           if (typeof s.boxWInput === "string") setBoxWInput(s.boxWInput);
           if (typeof s.boxHInput === "string") setBoxHInput(s.boxHInput);
+          if (isAngUnit(s.radiusUnit)) setRadiusUnit(s.radiusUnit);
+          if (isAngUnit(s.boxWUnit)) setBoxWUnit(s.boxWUnit);
+          if (isAngUnit(s.boxHUnit)) setBoxHUnit(s.boxHUnit);
           if (typeof s.uploadText === "string") setUploadText(s.uploadText);
           if (typeof s.queryInput === "string") setQueryInput(s.queryInput);
           if (typeof s.viewColsInput === "string") setViewColsInput(s.viewColsInput);
@@ -1124,7 +1163,7 @@ export default function SearchPage() {
     setAutoRun(false);
     doSearch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoRun, mode, queryInput, uploadText, coordInput, idInput, nameInput, radiusInput, shapeInput, boxWInput, boxHInput]);
+  }, [autoRun, mode, queryInput, uploadText, coordInput, idInput, nameInput, radiusInput, shapeInput, boxWInput, boxHInput, radiusUnit, boxWUnit, boxHUnit]);
 
   // Hand the current query's matched objects to the visual inspector in a NEW TAB (so the
   // query results stay open behind it). localStorage — not sessionStorage — because the new
@@ -1419,7 +1458,7 @@ export default function SearchPage() {
     // restores it and re-runs — otherwise an UPLOADED list is lost and must be re-uploaded.
     try {
       sessionStorage.setItem("unicorn_searchState", JSON.stringify({
-        mode, idInput, nameInput, coordInput, radiusInput, shapeInput, boxWInput, boxHInput, uploadText, queryInput, viewColsInput, searchFieldByMode,
+        mode, idInput, nameInput, coordInput, radiusInput, shapeInput, boxWInput, boxHInput, radiusUnit, boxWUnit, boxHUnit, uploadText, queryInput, viewColsInput, searchFieldByMode,
       }));
     } catch { /* quota — non-fatal */ }
 
@@ -1632,19 +1671,22 @@ export default function SearchPage() {
         // Cone or box search → the SAME sortable results table Query/Upload use (map↗, inspect,
         // downloads, click-a-row bio plot), rows ordered by separation (closest first).
         // One box: "RA, Dec" (comma or whitespace separated), decimal degrees.
-        // Box = width (along RA) × height (along Dec) in arcsec, centered on the position, edges
-        // aligned with RA/Dec; tangent-plane offsets (ΔRA·cos δ₀, ΔDec), fine for boxes ≪ 1°.
+        // Sizes take arcsec / arcmin / deg (converted to arcsec). Circle = exact great-circle
+        // distance. Box = width (along RA) × height (along Dec), centered on the position, as a
+        // rectangle in the gnomonic tangent plane (like an image cutout) — correct at any size.
         const nums = coordInput.trim().split(/[\s,]+/).map(s => parseFloat(s)).filter(n => Number.isFinite(n));
         const ra = nums[0], dec = nums[1];
-        const radius = parseFloat(radiusInput) || 0.2;
         const isBox = shapeInput === "box";
-        const boxW = Math.abs(parseFloat(boxWInput)) || 10, boxH = Math.abs(parseFloat(boxHInput)) || 10;
-        const cosD0 = Math.cos(dec * Math.PI / 180);
+        const radius = toArcsec(Math.abs(parseFloat(radiusInput)) || 0.2, radiusUnit);   // arcsec
+        const boxW = toArcsec(Math.abs(parseFloat(boxWInput)) || 10, boxWUnit);          // arcsec
+        const boxH = toArcsec(Math.abs(parseFloat(boxHInput)) || 10, boxHUnit);          // arcsec
         const inBox = (ra2: number, dec2: number) => {
-          const dra = ((((ra2 - ra) % 360) + 540) % 360 - 180) * cosD0 * 3600;   // wrap across RA=0
-          return Math.abs(dra) <= boxW / 2 && Math.abs((dec2 - dec) * 3600) <= boxH / 2;
+          const g = gnomonicArcsec(ra, dec, ra2, dec2);
+          return !!g && Math.abs(g.xi) <= boxW / 2 && Math.abs(g.eta) <= boxH / 2;
         };
-        const where = isBox ? `in a ${boxW}" × ${boxH}" box centered on` : `within ${radius}" of`;
+        const where = isBox
+          ? `in a ${fmtAng(boxW, boxWUnit)} × ${fmtAng(boxH, boxHUnit)} box centered on`
+          : `within ${fmtAng(radius, radiusUnit)} of`;
         if (nums.length < 2 || !Number.isFinite(ra) || !Number.isFinite(dec)) {
           setStatus("notfound");
           setMatchSummary("Enter coordinates as 'RA, Dec' in degrees — e.g. 150.102626, 2.249597.");
@@ -1658,7 +1700,7 @@ export default function SearchPage() {
         for (const L of loaded) {
           for (let i = 0; i < L.idx.n; i++) {
             if (isBox && !inBox(L.idx.ra[i], L.idx.dec[i])) continue;
-            const sep = angSep(ra, dec, L.idx.ra[i], L.idx.dec[i]);
+            const sep = greatCircleArcsec(ra, dec, L.idx.ra[i], L.idx.dec[i]);
             if (isBox || sep <= radius) hits.push({ L, i, sep });
           }
         }
@@ -1672,7 +1714,9 @@ export default function SearchPage() {
         const rows: QueryRow[] = [];
         const all: MatchEntry[] = [];
         let total = 0;
+        const KEEP_CAP = 100000;   // rows retained for table/download (same cap as Query mode)
         for (const h of hits) {
+          if (all.length >= KEEP_CAP) { total = hits.length; break; }
           const id = h.L.idx.id[h.i];
           const cz = speczByField.get(h.L.fc.field)?.[String(id)] ?? null;
           const r = indexRowAt(h.L.idx, h.i, cz);
@@ -1681,7 +1725,7 @@ export default function SearchPage() {
           if (rows.length < CAP) rows.push(toQueryRow(h.L.fc, id, r, cz, []));
           all.push({ fc: h.L.fc, id, r, cz });
         }
-        commitMatches(all, [SEP_COL], [colGetter(SEP_COL)], (n) => `${n.toLocaleString()} match${n === 1 ? "" : "es"} ${where} ${ra.toFixed(5)}, ${dec.toFixed(5)}${n > CAP ? ` — showing first ${CAP}` : ""}.`);
+        commitMatches(all, [SEP_COL], [colGetter(SEP_COL)], (n) => `${n.toLocaleString()} match${n === 1 ? "" : "es"} ${where} ${ra.toFixed(5)}, ${dec.toFixed(5)}${n > CAP ? ` — showing first ${CAP}` : ""}${total > all.length ? ` (closest ${all.length.toLocaleString()} kept for download)` : ""}.`, total);
         return;
       } else {
         // upload: one entry per line, either "ID" or "RA Dec". Resolve each entry to a
@@ -1936,27 +1980,37 @@ export default function SearchPage() {
               { label: "RA, Dec (deg)", val: coordInput,  set: setCoordInput,  ph: "e.g. 150.102626, 2.249597", flex: "3 1 240px" },
               ...(shapeInput === "box"
                 ? [
-                    { label: "Width (\", RA)",   val: boxWInput, set: setBoxWInput, ph: "10", flex: "1 1 90px" },
-                    { label: "Height (\", Dec)", val: boxHInput, set: setBoxHInput, ph: "10", flex: "1 1 90px" },
+                    { label: "Width (RA)",   val: boxWInput, set: setBoxWInput, ph: "10", flex: "1 1 150px", unit: boxWUnit, setUnit: setBoxWUnit },
+                    { label: "Height (Dec)", val: boxHInput, set: setBoxHInput, ph: "10", flex: "1 1 150px", unit: boxHUnit, setUnit: setBoxHUnit },
                   ]
-                : [{ label: "Radius (\")", val: radiusInput, set: setRadiusInput, ph: "0.2", flex: "1 1 90px" }]),
+                : [{ label: "Radius", val: radiusInput, set: setRadiusInput, ph: "0.2", flex: "1 1 150px", unit: radiusUnit, setUnit: setRadiusUnit }]),
             ].map(field => (
               <div key={field.label} style={{ flex: field.flex, minWidth: 0 }}>
                 <label style={{ display: "block", fontSize: "0.72rem", color: "var(--text-dim)", fontFamily: "'Space Mono', monospace", letterSpacing: "0.1em", marginBottom: "6px" }}>
                   {field.label.toUpperCase()}
                 </label>
-                <input
-                  type="text"
-                  value={field.val}
-                  onChange={e => field.set(e.target.value)}
-                  onKeyDown={e => e.key === "Enter" && doSearch()}
-                  placeholder={field.ph}
-                  style={{
-                    width: "100%", background: "var(--bg)", border: "1px solid var(--border-bright)",
-                    borderRadius: "4px", padding: "9px 12px", color: "var(--text)",
-                    fontSize: "0.95rem", fontFamily: "'Space Mono', monospace", outline: "none",
-                  }}
-                />
+                <div style={{ display: "flex", gap: "4px" }}>
+                  <input
+                    type="text"
+                    value={field.val}
+                    onChange={e => field.set(e.target.value)}
+                    onKeyDown={e => e.key === "Enter" && doSearch()}
+                    placeholder={field.ph}
+                    style={{
+                      flex: "1 1 auto", minWidth: 0, width: "100%", background: "var(--bg)", border: "1px solid var(--border-bright)",
+                      borderRadius: "4px", padding: "9px 12px", color: "var(--text)",
+                      fontSize: "0.95rem", fontFamily: "'Space Mono', monospace", outline: "none",
+                    }}
+                  />
+                  {field.unit && field.setUnit && (() => { const setU = field.setUnit; return (
+                    <select value={field.unit} onChange={e => setU(e.target.value as AngUnit)}
+                      aria-label={`${field.label} units`} className="mono"
+                      style={{ flex: "0 0 auto", background: "var(--bg)", border: "1px solid var(--border-bright)",
+                        borderRadius: "4px", padding: "0 6px", color: "var(--text)", fontSize: "0.8rem", cursor: "pointer" }}>
+                      {ANG_UNITS.map(a => <option key={a.u} value={a.u}>{a.label}</option>)}
+                    </select>
+                  ); })()}
+                </div>
               </div>
             ))}
             <SearchButton onClick={doSearch} loading={status === "searching"} />
