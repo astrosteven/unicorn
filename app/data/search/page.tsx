@@ -1,4 +1,5 @@
 "use client";
+import VersionMenu from "@/app/data/VersionMenu";
 import { useState, useRef, useEffect, Fragment, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -1879,8 +1880,8 @@ export default function SearchPage() {
       {/* Search card */}
       <div className="card-bright" style={{ padding: "1.5rem", marginBottom: "2rem" }}>
 
-        {/* Mode tabs */}
-        <div style={{ display: "flex", gap: "4px", marginBottom: "1.5rem" }}>
+        {/* Mode tabs + catalog release (applies to every search mode) */}
+        <div style={{ display: "flex", alignItems: "center", gap: "4px", marginBottom: "1.5rem", flexWrap: "wrap" }}>
           {([
             { key: "id",     label: "By ID" },
             { key: "name",   label: "By Name" },
@@ -1901,6 +1902,7 @@ export default function SearchPage() {
               {tab.label}
             </button>
           ))}
+          <span style={{ marginLeft: "auto" }}><VersionMenu /></span>
         </div>
 
         {/* ID input */}

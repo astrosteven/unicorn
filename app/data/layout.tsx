@@ -6,7 +6,7 @@ import Image from "next/image";
 import { supabase } from "@/lib/supabase";
 import { useProfile, routeAllowed, type Role } from "@/lib/roles";
 import { logUsage } from "@/lib/usage";
-import VersionMenu from "./VersionMenu";
+import { OldReleaseNotice } from "./VersionMenu";
 
 // Nav links + the minimum role that may see each. `null` → visible to everyone
 // (including logged-out public viewers). Overview/Fields are always public.
@@ -115,7 +115,6 @@ export default function DataLayout({ children }: { children: React.ReactNode }) 
         </div>
         {/* Admin lives with the account controls (top-right), out of the science-tab flow. */}
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <VersionMenu />
           {meets(role, "admin") && (
             <Link href="/data/admin" className={isActive("/data/admin") ? "navlink active" : "navlink"}
               style={{ fontSize: "0.78rem" }}>⚙ Admin</Link>
@@ -131,6 +130,7 @@ export default function DataLayout({ children }: { children: React.ReactNode }) 
           )}
         </div>
       </nav>
+      <OldReleaseNotice hide={pathname.startsWith("/data/search") || pathname.startsWith("/data/catalogs")} />
 
       {/* Persistent development / authorized-use disclaimer for the protected area */}
       <div style={{

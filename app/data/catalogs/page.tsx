@@ -622,7 +622,8 @@ export default function CatalogsPage() {
         <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", margin: "0.9rem 0 1rem", lineHeight: 1.5 }}>
           v0.99 (October 2026) is superseded by v1.0 and kept unchanged for reproducibility. Object IDs
           can differ between releases, so match sources by RA/Dec. To browse v0.99 in Search and Explore,
-          pick <span className="mono">v0.99</span> in the catalog menu at the top of the page.
+          pick <span className="mono">v0.99</span> in the catalog-release menu on
+          the <a href="/unicorn/data/search" style={{ color: "var(--accent2)", textDecoration: "none" }}>Search</a> page.
         </p>
         <button onClick={() => makeScript(FIELDS_V099.filter(f => f.available).flatMap(withDir), "all fields v0.99")} className="mono" style={{ marginBottom: "14px", background: "var(--accent-dim)", color: "var(--accent)", border: "1px solid rgba(196,144,216,0.35)", borderRadius: "5px", padding: "7px 14px", fontSize: "0.75rem", cursor: "pointer" }}>
           ↓ Download script — all fields (v0.99)

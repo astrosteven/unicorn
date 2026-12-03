@@ -25,7 +25,7 @@ const FIELD_ACCENTS = [
 // "What's New" — prepend an entry (newest first) when a user-facing feature ships.
 const UPDATES: { date: string; title: string; body: string }[] = [
   { date: "Dec 2026", title: "v1.0 catalogs",
-    body: "The v1.0 release is rolling out field by field and is now the default in Search, Explore and Catalogs. The previous release (v0.99) stays available: pick it in the catalog menu at the top of any data page, or under Previous releases on the Catalogs page." },
+    body: "The v1.0 release is rolling out field by field and is now the default in Search, Explore and Catalogs. The previous release (v0.99) stays available: pick it in the catalog-release menu on the Search page, or download it under Previous releases on the Catalogs page." },
   { date: "Nov 2026", title: "Save & inspect your own samples",
     body: "Signed-in users can save a Search query to a private list, then open it in a personal inspector to triage sources (Keep / Undecided / Remove) and export their own subsample. Your decisions are private and never change the catalog." },
   { date: "Nov 2026", title: "Dense-Basis physical properties",

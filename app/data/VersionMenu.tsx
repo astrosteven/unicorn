@@ -2,8 +2,9 @@
 import { useEffect, useState } from "react";
 import { CATALOG_VERSIONS, V10_FIELDS, activeCatalogVersion, setCatalogVersion } from "@/lib/catalogVersion";
 
-// Site-wide catalog release picker (nav bar). Rendered only after mount: the choice comes from
-// localStorage, so rendering it in the static HTML would mismatch on hydration.
+// Catalog release picker, shown on the Search page next to the query tabs. The choice also applies
+// to Explore / Inspect / object cards (they read the same setting). Rendered only after mount:
+// the choice comes from localStorage, so rendering it in static HTML would mismatch on hydration.
 export default function VersionMenu() {
   const [v, setV] = useState<string | null>(null);
   useEffect(() => { setV(activeCatalogVersion()); }, []);
@@ -17,7 +18,7 @@ export default function VersionMenu() {
       display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.72rem",
       color: v === "1.0" ? "var(--text-dim)" : "var(--amber)",
     }}>
-      catalog
+      catalog release
       <select
         value={v}
         onChange={e => setCatalogVersion(e.target.value)}
@@ -35,5 +36,25 @@ export default function VersionMenu() {
         ))}
       </select>
     </label>
+  );
+}
+
+// One-line notice for the OTHER data pages while the viewer has the previous release selected on
+// Search, so a remembered v0.99 choice is never invisible.
+export function OldReleaseNotice({ hide }: { hide?: boolean }) {
+  const [v, setV] = useState<string | null>(null);
+  useEffect(() => { setV(activeCatalogVersion()); }, []);
+  if (hide || !v || v === "1.0") return null;
+  return (
+    <div className="mono" style={{
+      padding: "6px clamp(1.25rem, 4vw, 2.5rem)", fontSize: "0.74rem", color: "var(--amber)",
+      borderBottom: "1px solid var(--border)", background: "rgba(255,190,80,0.06)",
+    }}>
+      Showing the previous catalog release (v{v}), chosen on the Search page.{" "}
+      <button onClick={() => setCatalogVersion("1.0")} className="mono" style={{
+        background: "transparent", border: "1px solid var(--amber)", color: "var(--amber)", borderRadius: "4px",
+        padding: "1px 8px", fontSize: "0.72rem", cursor: "pointer", marginLeft: "6px",
+      }}>switch to v1.0</button>
+    </div>
   );
 }
