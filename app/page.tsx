@@ -14,7 +14,7 @@ const FIELDS = [
   { name: "GOODS-N",        count: 257201,  full: "Great Observatories Origins Deep Survey North (JADES DR5)" },
   { name: "NGDEEP",         count: 37943,   full: "Next Generation Deep Extragalactic Exploratory Public Survey" },
   { name: "Abell 2744",     count: 165027,  full: "Abell 2744 Galaxy Cluster" },
-  { name: "COSMOS",         count: 1823849, full: "Cosmic Evolution Survey" },
+  { name: "COSMOS",         count: 1653187, full: "Cosmic Evolution Survey" },
 ];
 const TOTAL_SOURCES = FIELDS.reduce((s, f) => s + f.count, 0);
 

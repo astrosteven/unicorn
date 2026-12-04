@@ -73,6 +73,7 @@ const FIELDS_V099 = SITE_FIELDS ? ALL_FIELDS_V099.filter(f => SITE_FIELDS!.has(f
 // WFC3 photo-z variant to GOODS-N.
 const V10_VARIANTS: Record<string, string[]> = {
   "goods-n": WITH_WFC3,   // v1.0 adds the WFC3 variant in GOODS-N (checked on Corral 2026-12-02)
+  "cosmos": WITH_WFC3,    // ... and in COSMOS (checked on Corral 2026-12-04)
 };
 const FIELDS_V10: Field[] = FIELDS_V099.map(f => ({
   ...f, version: "1.0", available: V10_FIELDS.has(f.name), db: false, completeness: false,
