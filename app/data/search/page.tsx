@@ -325,6 +325,49 @@ function sortMatches(all: MatchEntry[], col: string, dir: "asc" | "desc"): Match
   return keyed.map(k => k.m);
 }
 
+// ---- dist(...): angular distance (arcsec) from a position or a catalog object (2026-12-04) ----
+//   dist(189.4540, 62.2026) < 3        decimal degrees
+//   dist(12:37:49.0, +62:12:09.5) < 3  sexagesimal (RA in hours)
+//   dist(goods-n 67798) < 2            a catalog object: field then ID (also goodsn:67798) — resolved to its
+//                                      RA/Dec by resolveDistRefs() before the query runs (Search only)
+const RE_DIST = /dist\s*\(([^()]*)\)/gi;
+function parseSexOrDeg(s: string, isRa: boolean): number | null {
+  s = s.trim();
+  if (/^[+-]?\d+(\.\d+)?$/.test(s)) return parseFloat(s);
+  const m = s.match(/^([+-]?)(\d+)[:h\s]+(\d+)[:m\s]+(\d+(?:\.\d+)?)s?$/);
+  if (!m) return null;
+  const v = parseInt(m[2], 10) + parseInt(m[3], 10) / 60 + parseFloat(m[4]) / 3600;
+  return (m[1] === "-" ? -v : v) * (isRa ? 15 : 1);
+}
+// "ra, dec" → [ra, dec] in degrees; anything else (a field + ID reference) → null
+function parseDistCoords(arg: string): [number, number] | null {
+  const parts = arg.includes(",") ? arg.split(",") : arg.trim().split(/\s+/);
+  if (parts.length !== 2) return null;
+  const ra = parseSexOrDeg(parts[0], parts[0].includes(":") || /h/i.test(parts[0]));
+  const dec = parseSexOrDeg(parts[1], false);
+  if (ra == null || dec == null || !(ra >= 0 && ra < 360) || !(dec >= -90 && dec <= 90)) return null;
+  return [ra, dec];
+}
+// Replace every dist(<field> <id>) with dist(<ra>, <dec>) of that object, looked up in the field's
+// index. Returns the rewritten query, or an error naming the reference that couldn't be resolved.
+export async function resolveDistRefs(query: string): Promise<{ q: string } | { error: string }> {
+  const refs = [...query.matchAll(RE_DIST)].filter(m => !parseDistCoords(m[1]));
+  let out = query;
+  for (const m of refs) {
+    const ref = m[1].trim().match(/^([a-z][a-z0-9 _-]*?)\s*[:,\s]\s*(\d+)$/i);
+    if (!ref) return { error: `dist(${m[1]}): give "ra, dec" in degrees (or hh:mm:ss ±dd:mm:ss) or "field id", e.g. dist(goods-n 67798)` };
+    const norm = (s: string) => s.toLowerCase().replace(/[\s_-]/g, "");
+    const fc = SEARCH_FIELDS.find(f => norm(f.field) === norm(ref[1]) || f.prefix === norm(ref[1]));
+    if (!fc) return { error: `dist(${m[1]}): unknown field "${ref[1]}"` };
+    const { idx } = await loadField(fc);
+    const want = parseInt(ref[2], 10);
+    const i = idx.id.indexOf(want);
+    if (i < 0) return { error: `dist(${m[1]}): no object ${want} in ${fc.field}` };
+    out = out.replace(m[0], `dist(${idx.ra[i]}, ${idx.dec[i]})`);
+  }
+  return { q: out };
+}
+
 // Parse a WHERE-style expression into a predicate + the raw index columns it needs attached.
 // Supports AND/OR with parentheses for grouping (AND binds tighter than OR, standard),
 // e.g.  za > 12 and selected = 1 and (snr_f277w >= 10 or snr_f356w >= 10). Leaf conditions:
@@ -334,6 +377,23 @@ type Pred = (r: IdxRow) => boolean;
 export function makePredicate(query: string): { test: Pred; need: string[] } | { error: string } {
   let q = query.trim().toLowerCase();
   if (!q) return { error: "Type a condition, e.g.  za > 9 and m444 < 28" };
+  // dist(...) terms → placeholder columns dist__0, dist__1, … (their parentheses would otherwise be
+  // read as grouping). Coordinates only here; Search resolves dist(field id) first (resolveDistRefs).
+  const distAt: [number, number][] = [];
+  let distErr: string | null = null;
+  q = q.replace(RE_DIST, (_all, arg: string) => {
+    const c = parseDistCoords(arg);
+    if (!c) { distErr = distErr ?? `dist(${arg}): use "ra, dec" here (an object reference like dist(goods-n 67798) works in Search)`; return "dist__x"; }
+    distAt.push(c); return `dist__${distAt.length - 1}`;
+  });
+  if (distErr) return { error: distErr };
+  const known = (f: string) => /^dist__\d+$/.test(f) || isKnownField(f);
+  const getter = (f: string): ((r: IdxRow) => number | string | null) => {
+    const dm = f.match(/^dist__(\d+)$/);
+    if (!dm) return colGetter(f);
+    const [ra0, dec0] = distAt[parseInt(dm[1], 10)];
+    return r => { const ra = r.ra, dec = r.dec; return (typeof ra === "number" && typeof dec === "number") ? greatCircleArcsec(ra0, dec0, ra, dec) : null; };
+  };
   // Protect the "and" inside `between a and b` so tokenizing on AND/OR won't split it.
   // "__and__" has no \band\b boundary (underscores are word chars), so the tokenizer skips it.
   q = q.replace(/between\s+(-?[\d.]+)\s+and\s+(-?[\d.]+)/g, "between $1 __and__ $2");
@@ -345,14 +405,14 @@ export function makePredicate(query: string): { test: Pred; need: string[] } | {
     let m: RegExpMatchArray | null;
     if ((m = part.match(new RegExp(`^${FIELD}\\s+between\\s+(-?[\\d.]+)\\s+and\\s+(-?[\\d.]+)$`)))) {
       const f = m[1], lo = parseFloat(m[2]), hi = parseFloat(m[3]);
-      if (!isKnownField(f)) return { error: `Unknown field "${f}"` };
+      if (!known(f)) return { error: `Unknown field "${f}"` };
       if (QUERY_STR.includes(f)) return { error: `"${f}" can't use between (not numeric)` };
-      const get = colGetter(f);
+      const get = getter(f);
       return r => { const v = get(r); return typeof v === "number" && v >= lo && v <= hi; };
     }
     if ((m = part.match(new RegExp(`^${FIELD}\\s*(>=|<=|!=|==|=|>|<)\\s*(.+)$`)))) {
       const f = m[1], op = m[2], valraw = m[3].trim().replace(/^['"]|['"]$/g, "");
-      if (!isKnownField(f)) return { error: `Unknown field "${f}"` };
+      if (!known(f)) return { error: `Unknown field "${f}"` };
       if (QUERY_STR.includes(f)) {
         if (op !== "=" && op !== "==" && op !== "!=") return { error: `use = or != on "${f}"` };
         // Field names compare separator-insensitively (so `field = goodss` matches "GOODS-S"),
@@ -363,7 +423,7 @@ export function makePredicate(query: string): { test: Pred; need: string[] } | {
       }
       if (valraw === "none" || valraw === "null") {   // missing-value test, e.g. czspec = none
         if (op !== "=" && op !== "==" && op !== "!=") return { error: `use = or != with "none"` };
-        const get = colGetter(f);
+        const get = getter(f);
         return r => { const v = get(r); const missing = v == null || (typeof v === "number" && !Number.isFinite(v)); return op === "!=" ? !missing : missing; };
       }
       // Reject trailing garbage so a missing space (e.g. `za>8and selected=1`) errors instead of
@@ -372,7 +432,7 @@ export function makePredicate(query: string): { test: Pred; need: string[] } | {
         return { error: `"${valraw}" isn't a plain number — check for a missing space around and/or (e.g. "za > 8 and selected = 1")` };
       const x = parseFloat(valraw);
       if (!Number.isFinite(x)) return { error: `"${valraw}" is not a number` };
-      const get = colGetter(f);
+      const get = getter(f);
       return r => {
         const v = get(r);
         if (typeof v !== "number" || !Number.isFinite(v)) return false;
@@ -1531,7 +1591,9 @@ export default function SearchPage() {
     try {
       // Query mode: filter the index by a WHERE-style expression → results table
       if (mode === "query") {
-        const pred = makePredicate(queryInput);
+        const rq = await resolveDistRefs(queryInput);   // dist(field id) → dist(ra, dec)
+        if ("error" in rq) { setStatus("notfound"); setMatchSummary(rq.error); return; }
+        const pred = makePredicate(rq.q);
         if ("error" in pred) { setStatus("notfound"); setMatchSummary(pred.error); return; }
         // Persist the query so the box comes back pre-filled next visit (user request).
         try { localStorage.setItem("unicorn_lastQuery", queryInput); } catch {}
@@ -2195,6 +2257,8 @@ export default function SearchPage() {
                   ["flux_<filt>", "native flux (nJy); queryable bands only (list below)"],
                   ["mag_<filt>", "AB mag = 31.4 − 2.5·log(flux), e.g. mag_f277w"],
                   ["snr_<filt>", "S/N = flux / fluxerr, e.g. snr_f444w"],
+                  ["dist(ra, dec)", "angular distance in arcsec from a position: decimal degrees or hh:mm:ss ±dd:mm:ss, e.g. dist(189.4540, 62.2026) < 3"],
+                  ["dist(field id)", "angular distance in arcsec from a catalog object, e.g. dist(goods-n 67798) < 2 (also goodsn:67798)"],
                   ["<filtA>-<filtB>", "color −2.5·log(fA/fB); 1σ limit if S/N<1"],
                 ] as [string, string][]).map(([k, v]) => (
                   <div key={k}><span style={{ color: "var(--accent)" }}>{k}</span> — {v}</div>
@@ -2244,6 +2308,7 @@ export default function SearchPage() {
                   "czspec = none and za > 9",
                   "mass > 10 and za > 6",
                   "mag_f277w < 28 and snr_f277w > 5",
+                  "dist(goods-n 67798) < 3",
                   "f150w-f277w < 0.5 and za > 6",
                 ].map(ex => (
                   <button key={ex} onClick={() => setQueryInput(ex)} style={{
