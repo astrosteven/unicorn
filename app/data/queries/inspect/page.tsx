@@ -1,26 +1,61 @@
 "use client";
-// Per-query PRIVATE inspector (?id=<saved_query>). Builds a queue from the query's snapshot
-// obj_ids and lets the user mark Keep / Undecided / Remove — persisted to public.query_inspections
-// (per-user, RLS-scoped). This NEVER touches the catalog `selected` flag or the global
-// `inspections` table — it's a personal workspace. Reuses the inspector's <InspectCard> for an
-// identical card (SED / P(z) / cutout + overlay), has a sortable queue table (like the default
-// inspector), and CSV export of the decisions.
+// Per-query inspector (?id=<saved_query>). Builds a queue from the query's snapshot obj_ids and
+// lets the user mark Keep / Undecided / Remove + write notes — persisted to public.query_inspections.
+// Since 2026-12-04 a query can be shared (public.query_members): the owner and all collaborators
+// edit ONE set of rows (latest edit wins; a DB trigger stamps who changed each row and when — shown
+// in the table and the decision bar), and the page re-reads the shared rows every 30 s / on focus.
+// This NEVER touches the catalog `selected` flag or the global `inspections` table. Reuses the
+// inspector's <InspectCard> for an identical card (SED / P(z) / cutout + overlay), has a sortable
+// queue table (like the default inspector), and CSV export of the decisions.
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
-import { supabase, type SavedQuery, type InspectDecision } from "@/lib/supabase";
+import { supabase, type SavedQuery, type InspectDecision, type QueryMember } from "@/lib/supabase";
 import { SEARCH_FIELDS, loadField, loadDb, fetchObject, cachedIndex, translateIds, type SourceResult } from "@/app/data/_card/objectCard";
+import { LabelChip, useLabelsTick } from "@/app/data/_card/LabelControls";
+import { labelFor } from "@/app/data/_card/objectCard";
 import { savedVersionFor } from "@/lib/catalogVersion";
+import { shortEmail, shortWhen } from "@/lib/labelMatch";
 import { InspectCard } from "@/app/data/inspect/page";
 
 type Row = {
   field: string; id: number; decision: InspectDecision; notes: string;
   ra: number | null; dec: number | null; za: number | null; mabs: number | null; mstar: number | null;
   m277: number | null; m444: number | null;
+  origId: number;              // id as saved (differs from `id` when translated from another release)
+  decKey: string | null;       // query_inspections key the decision/notes came from (null = none yet)
+  editedBy: string | null; editedAt: string | null;   // last change to this row (anyone on the query)
+  notesBy: string | null; notesAt: string | null;     // last change to the notes
 };
-type SortKey = "field" | "id" | "ra" | "dec" | "za" | "mabs" | "mstar" | "m277" | "m444" | "decision";
+type SortKey = "field" | "id" | "ra" | "dec" | "za" | "mabs" | "mstar" | "m277" | "m444" | "decision" | "edited";
 const rowKey = (r: { field: string; id: number }) => `${r.field}:${r.id}`;
+type DecRow = {
+  field: string; obj_id: number; decision: InspectDecision; notes: string | null;
+  updated_at?: string | null; last_edited_email?: string | null; notes_edited_email?: string | null; notes_updated_at?: string | null;
+};
+const DEC_COLS = "field,obj_id,decision,notes,updated_at,last_edited_email,notes_edited_email,notes_updated_at";
+// Read a query's shared decision rows (falls back to the pre-sharing columns if the SQL isn't run yet).
+async function fetchDecisions(qid: string): Promise<DecRow[]> {
+  const r = await supabase.from("query_inspections").select(DEC_COLS).eq("query_id", qid);
+  if (!r.error) return (r.data ?? []) as DecRow[];
+  const r2 = await supabase.from("query_inspections").select("field,obj_id,decision,notes,updated_at").eq("query_id", qid);
+  return (r2.data ?? []) as DecRow[];
+}
+// Which stored row holds this queue row's decision? Its current key — unless the field was
+// translated from another release and that key is also one of the ids AS SAVED (then it belongs
+// to another object) — else the key of the id as saved (decisions made before the translation).
+function pickDecision(r: Row, m: Map<string, DecRow>, savedKeys: Set<string>, translated: boolean): DecRow | undefined {
+  const k = rowKey(r);
+  if (!translated) return m.get(k);
+  return (!savedKeys.has(k) ? m.get(k) : undefined) ?? m.get(`${r.field}:${r.origId}`);
+}
+function applyDecision(r: Row, d: DecRow | undefined) {
+  if (!d) return;
+  r.decision = d.decision; r.notes = d.notes ?? ""; r.decKey = `${d.field}:${d.obj_id}`;
+  r.editedBy = d.last_edited_email ?? null; r.editedAt = d.updated_at ?? null;
+  r.notesBy = d.notes_edited_email ?? null; r.notesAt = d.notes_updated_at ?? null;
+}
 const DECS: { key: InspectDecision; label: string; color: string; hot: string }[] = [
   { key: "not_inspected", label: "Not Inspected", color: "var(--text-dim)", hot: "n" },
   { key: "keep",          label: "Keep",          color: "var(--green)",    hot: "k" },
@@ -124,6 +159,14 @@ function Inner() {
   const [xm, setXm] = useState<XmResult | null>(null);
   const [xmFilter, setXmFilter] = useState<"all" | "in" | "out">("all");
   const [xlateNote, setXlateNote] = useState<string | null>(null);   // cross-release id translation summary
+  // Sharing: members of this query (incl. me if I'm a collaborator), whether I own it.
+  const [members, setMembers] = useState<QueryMember[]>([]);
+  const savedKeysRef = useRef<Set<string>>(new Set());
+  const translatedRef = useRef<Set<string>>(new Set());     // fields translated from another release
+  const pendingRef = useRef<Set<string>>(new Set());        // row keys with an unsaved local edit
+  const notesTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [saveErr, setSaveErr] = useState("");
+  useLabelsTick();   // ★ names in the table
 
   // Load the saved query, build the queue, resume prior decisions, then enrich rows with
   // ra/dec/za/M_UV/M* (from each field's index + db sidecar) so the table can sort on them.
@@ -138,13 +181,15 @@ function Inner() {
       const oi = (data as SavedQuery).obj_ids || {};
       const base: Row[] = [];
       for (const [f, ids] of Object.entries(oi)) for (const id of ids as number[])
-        base.push({ field: f, id, decision: "not_inspected", notes: "", ra: null, dec: null, za: null, mabs: null, mstar: null, m277: null, m444: null });
-      const { data: dec } = await supabase.from("query_inspections").select("field,obj_id,decision,notes").eq("query_id", qid);
+        base.push({ field: f, id, decision: "not_inspected", notes: "", ra: null, dec: null, za: null, mabs: null, mstar: null, m277: null, m444: null,
+          origId: id, decKey: null, editedBy: null, editedAt: null, notesBy: null, notesAt: null });
+      supabase.from("query_members").select("query_id,user_id,email,added_by_email,created_at").eq("query_id", qid)
+        .then(({ data: mem, error: me }) => { if (!cancel && !me) setMembers((mem ?? []) as QueryMember[]); });
+      const dec = await fetchDecisions(qid);
       if (cancel) return;
-      const m = new Map<string, { decision: InspectDecision; notes: string }>();
-      for (const d of (dec ?? []) as { field: string; obj_id: number; decision: InspectDecision; notes: string | null }[])
-        m.set(`${d.field}:${d.obj_id}`, { decision: d.decision, notes: d.notes ?? "" });
-      for (const r of base) { const x = m.get(rowKey(r)); if (x) { r.decision = x.decision; r.notes = x.notes; } }
+      const m = new Map<string, DecRow>();
+      for (const d of dec) m.set(`${d.field}:${d.obj_id}`, d);
+      for (const r of base) applyDecision(r, m.get(rowKey(r)));
       // 2026-12-03: ids are release-specific. A query saved on another release of a field (e.g. v0.99
       // before v1.0 went live) is translated to the served release by position (≤0.5″); decisions made
       // before the translation ride along, and decisions saved since (on the new ids) take precedence.
@@ -159,6 +204,7 @@ function Inner() {
         const tr = await translateIds(fc, from, ids).catch(() => null);
         if (cancel) return;
         if (!tr) { notes.push(`${f}: could not translate v${from} ids`); continue; }
+        translatedRef.current.add(f);
         let lost = 0;
         for (const r of base) if (r.field === f) {
           const nid = tr.get(r.id);
@@ -167,10 +213,11 @@ function Inner() {
         notes.push(`${f}: saved on v${from}, ${(ids.length - lost).toLocaleString()} matched to v${fc.version} by position${lost ? `, ${lost.toLocaleString()} with no v${fc.version} counterpart (dropped)` : ""}`);
       }
       for (let i = base.length - 1; i >= 0; i--) if (base[i].id === -1) base.splice(i, 1);
+      savedKeysRef.current = savedKeys;
       if (notes.length) for (const r of base) {
         const k = rowKey(r);
         if (savedKeys.has(k)) continue;            // that key is an old-release id of another object
-        const x = m.get(k); if (x) { r.decision = x.decision; r.notes = x.notes; }
+        applyDecision(r, m.get(k));
       }
       setXlateNote(notes.length ? notes.join(" · ") : null);
       setRows(base);                             // show fast (field/id/decision)…
@@ -202,6 +249,7 @@ function Inner() {
     if (!rows) return [];
     const get = (r: Row): number | string =>
       sortKey === "field" ? r.field : sortKey === "decision" ? r.decision
+        : sortKey === "edited" ? (r.editedAt ?? "")
         : (r[sortKey] ?? (sortDir === 1 ? Infinity : -Infinity));
     return [...rows].sort((a, b) => {
       const av = get(a), bv = get(b);
@@ -241,6 +289,32 @@ function Inner() {
 
   const sel = useMemo(() => rows?.find(r => rowKey(r) === selKey) ?? null, [rows, selKey]);
 
+  // Write one shared row. Only the changed column goes up (so a decision never overwrites someone
+  // else's newer notes and vice versa) — except when the row's state still lives under another key
+  // (pre-translation id): then both are copied to the current key. The trigger stamps who + when.
+  const saveRow = useCallback(async (row: Row, patch: { decision?: InspectDecision; notes?: string }) => {
+    if (!qid || !session) return;
+    const key = rowKey(row);
+    const migrate = row.decKey != null && row.decKey !== key;
+    const payload: Record<string, unknown> = { query_id: qid, field: row.field, obj_id: row.id };
+    if (patch.decision !== undefined || migrate) payload.decision = patch.decision ?? row.decision;
+    if (patch.notes !== undefined || migrate) payload.notes = (patch.notes ?? row.notes) || null;
+    pendingRef.current.add(key);
+    const { data, error } = await supabase.from("query_inspections")
+      .upsert(payload, { onConflict: "query_id,field,obj_id" })
+      .select("updated_at,last_edited_email,notes_edited_email,notes_updated_at").maybeSingle();
+    pendingRef.current.delete(key);
+    if (error) { console.error("query_inspection save failed:", error.message); setSaveErr(`not saved: ${error.message}`); return; }
+    setSaveErr("");
+    const st = (data ?? {}) as Partial<DecRow>;
+    const me = session.user.email ?? null, now = new Date().toISOString();
+    setRows(rs => rs?.map(r => rowKey(r) !== key ? r : {
+      ...r, decKey: key,
+      editedBy: st.last_edited_email ?? me, editedAt: st.updated_at ?? now,
+      ...(patch.notes !== undefined ? { notesBy: st.notes_edited_email ?? me, notesAt: st.notes_updated_at ?? now } : {}),
+    }) ?? rs);
+  }, [qid, session]);
+
   const decide = useCallback(async (d: InspectDecision) => {
     if (!selKey || !rows || !session || !qid) return;
     const row = rows.find(r => rowKey(r) === selKey);
@@ -248,11 +322,51 @@ function Inner() {
     setRows(rs => rs!.map(r => rowKey(r) === selKey ? { ...r, decision: d } : r));
     const i = shown.findIndex(r => rowKey(r) === selKey);   // auto-advance in the current (filtered) order
     if (i >= 0 && i + 1 < shown.length) setSelKey(rowKey(shown[i + 1]));
-    const { error } = await supabase.from("query_inspections").upsert(
-      { user_id: session.user.id, query_id: qid, field: row.field, obj_id: row.id, decision: d, notes: row.notes || null },
-      { onConflict: "query_id,field,obj_id" });
-    if (error) console.error("query_inspection save failed:", error.message);
-  }, [selKey, rows, shown, session, qid]);
+    await saveRow(row, { decision: d });
+  }, [selKey, rows, shown, session, qid, saveRow]);
+
+  // Notes: edit locally, save 700 ms after the last keystroke (and on blur / row change).
+  const notesDraft = useRef<{ key: string; text: string } | null>(null);
+  const flushNotes = useCallback(() => {
+    if (notesTimer.current) { clearTimeout(notesTimer.current); notesTimer.current = null; }
+    const d = notesDraft.current; notesDraft.current = null;
+    if (!d || !rows) return;
+    const row = rows.find(r => rowKey(r) === d.key);
+    if (row) void saveRow(row, { notes: d.text });
+  }, [rows, saveRow]);
+  const editNotes = useCallback((text: string) => {
+    if (!selKey) return;
+    setRows(rs => rs?.map(r => rowKey(r) === selKey ? { ...r, notes: text } : r) ?? rs);
+    notesDraft.current = { key: selKey, text };
+    pendingRef.current.add(selKey);
+    if (notesTimer.current) clearTimeout(notesTimer.current);
+    notesTimer.current = setTimeout(flushNotes, 700);
+  }, [selKey, flushNotes]);
+  useEffect(() => () => { if (notesDraft.current) flushNotes(); }, [selKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Pick up collaborators' edits: re-read the shared rows every 30 s (only when the query is shared)
+  // and whenever the tab regains focus. Rows with an unsaved local edit are left alone.
+  const refresh = useCallback(async () => {
+    if (!qid || !rows) return;
+    const dec = await fetchDecisions(qid);
+    const m = new Map<string, DecRow>();
+    for (const d of dec) m.set(`${d.field}:${d.obj_id}`, d);
+    setRows(rs => rs?.map(r => {
+      if (pendingRef.current.has(rowKey(r)) || notesDraft.current?.key === rowKey(r)) return r;   // mid-edit: keep local
+      const d = pickDecision(r, m, savedKeysRef.current, translatedRef.current.has(r.field));
+      if (!d) return r;
+      if (d.decision === r.decision && (d.notes ?? "") === r.notes && (d.updated_at ?? null) === r.editedAt) return r;
+      const n = { ...r }; applyDecision(n, d); return n;
+    }) ?? rs);
+  }, [qid, rows]);
+  const isShared = members.length > 0;
+  useEffect(() => {
+    if (!rows) return;
+    const onFocus = () => { void refresh(); };
+    window.addEventListener("focus", onFocus);
+    const iv = isShared ? setInterval(onFocus, 30000) : null;
+    return () => { window.removeEventListener("focus", onFocus); if (iv) clearInterval(iv); };
+  }, [refresh, isShared, rows == null]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const nav = useCallback((delta: number) => {
     if (!shown.length || !selKey) return;
@@ -292,10 +406,10 @@ function Inner() {
   function exportCsv() {
     if (!rows || !query || query === "notfound") return;
     const hasXm = !!xm;
-    const lines = ["field,obj_id,ra,dec,za,m277,m444,decision,notes" + (hasXm ? ",in_upload" : "")];
+    const lines = ["field,obj_id,ra,dec,za,m277,m444,decision,notes,last_edited_by,last_edited_at,notes_edited_by,notes_edited_at" + (hasXm ? ",in_upload" : "")];
     for (const r of rows) {
       const inUp = hasXm ? (xm!.matched.has(rowKey(r)) ? ",1" : ",0") : "";
-      lines.push(`${r.field},${r.id},${r.ra ?? ""},${r.dec ?? ""},${r.za ?? ""},${r.m277 ?? ""},${r.m444 ?? ""},${r.decision},"${(r.notes || "").replace(/"/g, '""')}"${inUp}`);
+      lines.push(`${r.field},${r.id},${r.ra ?? ""},${r.dec ?? ""},${r.za ?? ""},${r.m277 ?? ""},${r.m444 ?? ""},${r.decision},"${(r.notes || "").replace(/"/g, '""')}",${r.editedBy ?? ""},${r.editedAt ?? ""},${r.notesBy ?? ""},${r.notesAt ?? ""}${inUp}`);
     }
     const blob = new Blob([lines.join("\n")], { type: "text/csv" });
     const a = document.createElement("a");
@@ -309,6 +423,10 @@ function Inner() {
   if (!session) return <Centered>Please sign in to inspect your saved queries.</Centered>;
   if (!qid || query === "notfound") return <Centered>Query not found. <Link href="/data/queries" style={{ color: "var(--accent)" }}>← My Queries</Link></Centered>;
 
+  const myId = session.user.id;
+  const isOwner = query != null && query.user_id === myId;
+  const others = members.filter(m => m.user_id !== myId);
+  const sharedBy = members.find(m => m.user_id === myId)?.added_by_email ?? null;
   const prog = rows ? { total: rows.filter(r => r.decision !== "not_inspected").length, keep: rows.filter(r => r.decision === "keep").length, remove: rows.filter(r => r.decision === "remove").length, undecided: rows.filter(r => r.decision === "undecided").length } : null;
   const fmt = (v: number | null, d = 2) => v == null ? "—" : v.toFixed(d);
 
@@ -318,6 +436,7 @@ function Inner() {
         <h1 className="page-title" style={{ fontSize: "1.5rem", color: "var(--text)" }}>{query?.name ?? "…"}</h1>
         <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-dim)" }}>
           <Link href="/data/queries" style={{ color: "var(--accent)", textDecoration: "none" }}>← My Queries</Link>
+          {query && !isOwner && <>  ·  <span style={{ color: "var(--accent2)" }}>shared by {sharedBy ?? "the owner"}</span></>}
           {query && query.where_expr && !query.where_expr.startsWith("[") && (
             <>  ·  <Link href={`/data/search?q=${encodeURIComponent(query.where_expr)}`} title="Open this query in Search to edit or re-run it"
               style={{ color: "var(--accent)", textDecoration: "none" }}>↻ open in Search</Link></>
@@ -334,7 +453,11 @@ function Inner() {
         )}
       </div>
       <p className="mono" style={{ fontSize: "0.68rem", color: "var(--text-dim)", marginBottom: "12px" }}>
-        private workspace — these decisions never change the catalog · keys: k keep · u undecided · r remove · n reset · ↑/↓ nav
+        {isShared
+          ? <>shared workspace — {isOwner ? "you" : "the owner"}{others.length ? ` + ${others.map(m => shortEmail(m.email)).join(", ")}` : ""} edit the same decisions &amp; notes (latest edit wins)</>
+          : <>private workspace{isOwner ? " (share it from My Queries)" : ""}</>}
+        {" "}— never changes the catalog · keys: k keep · u undecided · r remove · n reset · ↑/↓ nav
+        {saveErr && <span style={{ color: "var(--red)" }}>{" · "}{saveErr}</span>}
       </p>
 
       {/* Cross-match this query against an uploaded RA/Dec list (exploration aid — never persisted) */}
@@ -395,7 +518,7 @@ function Inner() {
             <thead style={{ position: "sticky", top: 0, background: "var(--bg)", zIndex: 1 }}>
               <tr>
                 {xm && <th title="in upload list" style={{ padding: "7px 5px", textAlign: "center", color: "var(--text-muted)", borderBottom: "1px solid var(--border)", whiteSpace: "nowrap" }}>⊕</th>}
-                {([["", "decision"], ["field", "field"], ["ID", "id"], ["RA", "ra"], ["Dec", "dec"], ["z_a", "za"], ["M_UV", "mabs"], ["m277", "m277"], ["m444", "m444"], ["M*", "mstar"]] as [string, SortKey][]).map(([label, key]) => (
+                {([["", "decision"], ["field", "field"], ["ID", "id"], ["RA", "ra"], ["Dec", "dec"], ["z_a", "za"], ["M_UV", "mabs"], ["m277", "m277"], ["m444", "m444"], ["M*", "mstar"], ["edited", "edited"]] as [string, SortKey][]).map(([label, key]) => (
                   <th key={key} onClick={() => toggleSort(key)}
                     style={{ padding: "7px 7px", textAlign: key === "decision" ? "center" : key === "field" ? "left" : "right", color: sortKey === key ? "var(--accent)" : "var(--text-muted)", cursor: "pointer", borderBottom: "1px solid var(--border)", whiteSpace: "nowrap", userSelect: "none" }}>
                     {label}{sortKey === key ? (sortDir === 1 ? " ▲" : " ▼") : ""}
@@ -404,9 +527,9 @@ function Inner() {
               </tr>
             </thead>
             <tbody>
-              {rows == null && <tr><td colSpan={10 + (xm ? 1 : 0)} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-dim)" }}>loading…</td></tr>}
-              {rows && view.length === 0 && <tr><td colSpan={10 + (xm ? 1 : 0)} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-muted)" }}>No sources in this saved query.</td></tr>}
-              {rows && view.length > 0 && shown.length === 0 && <tr><td colSpan={10 + (xm ? 1 : 0)} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-muted)" }}>No sources {xmFilter === "in" ? "matched in the upload list" : "outside the upload list"}.</td></tr>}
+              {rows == null && <tr><td colSpan={11 + (xm ? 1 : 0)} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-dim)" }}>loading…</td></tr>}
+              {rows && view.length === 0 && <tr><td colSpan={11 + (xm ? 1 : 0)} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-muted)" }}>No sources in this saved query.</td></tr>}
+              {rows && view.length > 0 && shown.length === 0 && <tr><td colSpan={11 + (xm ? 1 : 0)} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-muted)" }}>No sources {xmFilter === "in" ? "matched in the upload list" : "outside the upload list"}.</td></tr>}
               {shown.map(r => {
                 const active = rowKey(r) === selKey;
                 return (
@@ -417,7 +540,11 @@ function Inner() {
                       <span title={r.decision} style={{ display: "inline-block", width: "9px", height: "9px", borderRadius: "50%", background: decColor(r.decision), verticalAlign: "middle" }} />
                     </td>
                     <td style={{ padding: "5px 7px", textAlign: "left", color: "var(--text-muted)", whiteSpace: "nowrap" }}>{r.field}</td>
-                    <td style={{ padding: "5px 7px", textAlign: "right", color: "var(--accent)", fontWeight: 700 }}>{r.id}</td>
+                    <td style={{ padding: "5px 7px", textAlign: "right", color: "var(--accent)", fontWeight: 700, whiteSpace: "nowrap" }}>
+                      {(() => { const l = labelFor(r.field, r.id); return l ? <><LabelChip label={l} />{" "}</> : null; })()}
+                      {r.notes ? <span title={r.notes} style={{ color: "var(--accent2)", fontWeight: 400 }}>✎ </span> : null}
+                      {r.id}
+                    </td>
                     <td style={{ padding: "5px 7px", textAlign: "right", color: "var(--text-muted)" }}>{fmt(r.ra, 5)}</td>
                     <td style={{ padding: "5px 7px", textAlign: "right", color: "var(--text-muted)" }}>{fmt(r.dec, 5)}</td>
                     <td style={{ padding: "5px 7px", textAlign: "right", color: "var(--text)" }}>{fmt(r.za)}</td>
@@ -425,6 +552,10 @@ function Inner() {
                     <td style={{ padding: "5px 7px", textAlign: "right", color: "var(--text-muted)" }}>{fmt(r.m277)}</td>
                     <td style={{ padding: "5px 7px", textAlign: "right", color: "var(--text-muted)" }}>{fmt(r.m444)}</td>
                     <td style={{ padding: "5px 7px", textAlign: "right", color: "var(--text-muted)" }}>{fmt(r.mstar)}</td>
+                    <td title={r.editedAt ? `last change by ${r.editedBy ?? "?"} at ${new Date(r.editedAt).toLocaleString()}` : undefined}
+                      style={{ padding: "5px 7px", textAlign: "right", color: "var(--text-dim)", whiteSpace: "nowrap", fontSize: "0.66rem" }}>
+                      {r.editedAt ? `${shortEmail(r.editedBy)} · ${shortWhen(r.editedAt)}` : ""}
+                    </td>
                   </tr>
                 );
               })}
@@ -435,14 +566,36 @@ function Inner() {
         {/* card + decision bar */}
         <div style={{ minWidth: 0 }}>
           {sel && (
-            <div className="card" style={{ padding: "0.7rem 1rem", marginBottom: "10px", position: "sticky", top: "84px", zIndex: 2, display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-              <span className="mono" style={{ fontSize: "0.8rem", color: "var(--accent)", fontWeight: 700, marginRight: "6px" }}>{sel.field} · ID {sel.id}</span>
-              {DECS.map(d => (
-                <button key={d.key} onClick={() => decide(d.key)}
-                  style={{ background: sel.decision === d.key ? d.color : "transparent", color: sel.decision === d.key ? "#0d0a1a" : d.color, border: `1px solid ${d.color}`, borderRadius: "5px", padding: "5px 12px", cursor: "pointer", fontFamily: "'Space Mono', monospace", fontSize: "0.78rem", fontWeight: sel.decision === d.key ? 700 : 400 }}>
-                  {d.label} <span style={{ opacity: 0.6 }}>{d.hot}</span>
-                </button>
-              ))}
+            <div className="card" style={{ padding: "0.7rem 1rem", marginBottom: "10px", position: "sticky", top: "84px", zIndex: 2 }}>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                <span className="mono" style={{ fontSize: "0.8rem", color: "var(--accent)", fontWeight: 700, marginRight: "6px" }}>{sel.field} · ID {sel.id}</span>
+                {DECS.map(d => (
+                  <button key={d.key} onClick={() => decide(d.key)}
+                    style={{ background: sel.decision === d.key ? d.color : "transparent", color: sel.decision === d.key ? "#0d0a1a" : d.color, border: `1px solid ${d.color}`, borderRadius: "5px", padding: "5px 12px", cursor: "pointer", fontFamily: "'Space Mono', monospace", fontSize: "0.78rem", fontWeight: sel.decision === d.key ? 700 : 400 }}>
+                    {d.label} <span style={{ opacity: 0.6 }}>{d.hot}</span>
+                  </button>
+                ))}
+                {sel.editedAt && (
+                  <span className="mono" title={new Date(sel.editedAt).toLocaleString()} style={{ fontSize: "0.68rem", color: "var(--text-dim)" }}>
+                    last change: {sel.editedBy ?? "?"} · {shortWhen(sel.editedAt)}
+                  </span>
+                )}
+              </div>
+              <textarea
+                value={sel.notes}
+                onChange={e => editNotes(e.target.value)}
+                onBlur={flushNotes}
+                placeholder={isShared ? "notes — shared with everyone on this query (saved automatically)…" : "notes (saved automatically)…"}
+                rows={2}
+                style={{
+                  width: "100%", marginTop: "8px", background: "var(--bg)", border: "1px solid var(--border-bright)", borderRadius: "5px",
+                  color: "var(--text)", fontFamily: "'Space Mono', monospace", fontSize: "0.76rem", padding: "6px 8px", resize: "vertical",
+                }} />
+              {sel.notesAt && (
+                <div className="mono" title={new Date(sel.notesAt).toLocaleString()} style={{ fontSize: "0.64rem", color: "var(--text-dim)", marginTop: "2px" }}>
+                  notes last edited by {sel.notesBy ?? "?"} · {shortWhen(sel.notesAt)}
+                </div>
+              )}
             </div>
           )}
           {card === "loading" && <div className="card" style={{ padding: "1.5rem", color: "var(--text-dim)", fontFamily: "'Space Mono', monospace", fontSize: "0.8rem" }}>loading card…</div>}

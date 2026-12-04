@@ -43,9 +43,11 @@ export type Inspection = {
   updated_at?: string;
 };
 
-// Saved queries + PRIVATE per-user inspection (public.saved_queries / public.query_inspections).
-// Separate from the global `inspections` table: each user's own workspace (RLS scoped to auth.uid(),
-// plus an admin SELECT policy). Decisions here NEVER touch the catalog `selected` flag.
+// Saved queries + their inspection workspace (public.saved_queries / public.query_inspections).
+// Separate from the global `inspections` table — decisions here NEVER touch the catalog `selected` flag.
+// Since 2026-12-04 a query can be SHARED (public.query_members): the owner and every member read
+// and edit ONE set of decisions/notes per query (latest edit wins; a trigger stamps who + when).
+// Only the owner renames/deletes the query or manages members; admin can read everything.
 export type SavedQuery = {
   id?: string;
   user_id?: string;
@@ -59,11 +61,23 @@ export type SavedQuery = {
 };
 export type QueryInspection = {
   id?: string;
-  user_id?: string;
+  user_id?: string;            // who first created the row (defaults to auth.uid())
   query_id: string;
   field: string;
   obj_id: number;
-  decision: InspectDecision;   // same keep/undecided/remove scale, private scope
+  decision: InspectDecision;   // keep/undecided/remove, shared by everyone on the query
   notes: string | null;
-  updated_at?: string;
+  updated_at?: string;         // last change (decision or notes) — set by trigger
+  last_edited_by?: string | null;
+  last_edited_email?: string | null;
+  notes_edited_email?: string | null;   // last notes change (set by trigger)
+  notes_updated_at?: string | null;
+};
+export type QueryMember = {
+  query_id: string;
+  user_id: string;
+  email: string | null;          // the collaborator
+  added_by?: string | null;
+  added_by_email?: string | null; // the owner who shared it
+  created_at?: string;
 };

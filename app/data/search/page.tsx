@@ -40,10 +40,13 @@ import {
   SEDPlot,
   PZPlot,
   ResultCard,
+  canAddLabels,
   type SourceResult,
   type SpeczRec,
   type ZGrid,
 } from "@/app/data/_card/objectCard";
+import { LabelQuick, useLabelsTick } from "@/app/data/_card/LabelControls";  // ★ names + quick "＋ name" (key/admin)
+import { useProfile } from "@/lib/roles";
 
 type SearchMode = "id" | "name" | "radec" | "upload" | "query";
 type ResultState = "idle" | "searching" | "found" | "notfound" | "multi" | "table";
@@ -861,6 +864,10 @@ export default function SearchPage() {
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
     return () => sub.subscription.unsubscribe();
   }, []);
+  // Named-object labels in the results table: ★ for everyone; "＋ name" for key/admin (never SPAM).
+  const { role } = useProfile();
+  const labelAdd = canAddLabels(role);
+  useLabelsTick();
   const [idInput, setIdInput] = useState("");
   const [nameInput, setNameInput] = useState("");
   const [coordInput, setCoordInput] = useState("");   // single "RA, Dec" (deg) entry
@@ -1672,7 +1679,7 @@ export default function SearchPage() {
       if (mode === "name") {
         const q = nameInput.trim().toLowerCase();
         if (!q) { setStatus("notfound"); setMatchSummary("Type a name, e.g. Maisie or GN-z11."); return; }
-        const labels = await loadLabels();
+        const labels = await loadLabels({ resolveAll: true });   // incl. names made on another release
         const hits = labels.filter(l =>
           l.name.toLowerCase().includes(q) || (l.aka ?? []).some(a => a.toLowerCase().includes(q)));
         const entries: MatchEntry[] = [];
@@ -2507,7 +2514,12 @@ export default function SearchPage() {
                     onMouseEnter={e => { if (!open) e.currentTarget.style.background = "rgba(176,124,198,0.06)"; }}
                     onMouseLeave={e => { if (!open) e.currentTarget.style.background = "transparent"; }}
                   >
-                    <td style={{ padding: "7px 14px", color: "var(--accent)" }}>{r.id}</td>
+                    <td style={{ padding: "7px 14px", color: "var(--accent)" }}>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                        {r.id}
+                        <LabelQuick field={r.fc.field} id={r.id} canAdd={labelAdd} email={session?.user.email ?? null} compact />
+                      </span>
+                    </td>
                     <td style={{ padding: "7px 14px", textAlign: "right", color: "var(--text-muted)", fontSize: "0.72rem" }}>{r.fc.field}</td>
                     <td style={{ padding: "7px 14px", textAlign: "right", color: "var(--text)" }}>{r.za != null ? r.za.toFixed(3) : "—"}</td>
                     <td style={{ padding: "7px 14px", textAlign: "right", color: "var(--text-muted)" }}>{r.m444 != null ? r.m444.toFixed(2) : "—"}</td>

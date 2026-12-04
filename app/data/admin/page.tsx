@@ -35,7 +35,7 @@ export default function AdminPage() {
   type DailyRow = { day: string; n_visits: number; n_searches: number; n_downloads: number; n_active_users: number };
   const [daily, setDaily] = useState<DailyRow[] | null>(null);
   // Admin view of ALL users' saved queries (the admin RLS policy lets us read everyone's).
-  type UQRow = { id: string; user_id: string; name: string; where_expr: string | null; catalog_version: string; n_results: number | null; created_at: string; email: string; n_inspected: number };
+  type UQRow = { id: string; user_id: string; name: string; where_expr: string | null; catalog_version: string; n_results: number | null; created_at: string; email: string; n_inspected: number; shared: string[] };
   const [uq, setUq] = useState<UQRow[] | null>(null);
   const load = useCallback(async () => {
     setErr("");
@@ -66,16 +66,22 @@ export default function AdminPage() {
       .select("id,user_id,name,where_expr,catalog_version,n_results,created_at")
       .order("created_at", { ascending: false });
     if (!sq.error && sq.data) {
-      const [prof, qi] = await Promise.all([
+      const [prof, qi, qm] = await Promise.all([
         supabase.from("profiles").select("user_id,email"),
-        supabase.from("query_inspections").select("query_id"),
+        supabase.from("query_inspections").select("query_id,decision"),
+        supabase.from("query_members").select("query_id,email"),   // error (table absent) → no sharing info
       ]);
+      const sharedBy = new Map<string, string[]>();
+      for (const m of (qm.error ? [] : qm.data ?? []) as { query_id: string; email: string | null }[])
+        (sharedBy.get(m.query_id) ?? sharedBy.set(m.query_id, []).get(m.query_id)!).push(m.email ?? "?");
       const emailBy = new Map<string, string>();
       for (const p of (prof.data ?? []) as { user_id: string; email: string | null }[]) emailBy.set(p.user_id, p.email ?? "");
       const cntBy = new Map<string, number>();
-      for (const d of (qi.data ?? []) as { query_id: string }[]) cntBy.set(d.query_id, (cntBy.get(d.query_id) ?? 0) + 1);
-      setUq((sq.data as Omit<UQRow, "email" | "n_inspected">[]).map(q => ({
+      for (const d of (qi.data ?? []) as { query_id: string; decision: string }[])
+        if (d.decision !== "not_inspected") cntBy.set(d.query_id, (cntBy.get(d.query_id) ?? 0) + 1);
+      setUq((sq.data as Omit<UQRow, "email" | "n_inspected" | "shared">[]).map(q => ({
         ...q, email: emailBy.get(q.user_id) || q.user_id.slice(0, 8) + "…", n_inspected: cntBy.get(q.id) ?? 0,
+        shared: sharedBy.get(q.id) ?? [],
       })));
     } else setUq([]);
   }, []);
@@ -228,7 +234,7 @@ export default function AdminPage() {
         <div style={{ marginTop: "2.5rem" }}>
           <h2 className="page-title" style={{ fontSize: "1.05rem", color: "var(--text)", marginBottom: "4px" }}>User Queries</h2>
           <p style={{ color: "var(--text-muted)", fontSize: "0.8rem", marginBottom: "10px" }}>
-            All users&apos; saved queries ({uq.length}) — their private workspaces, listed here for debugging. Their inspection decisions never touch the catalog.
+            All users&apos; saved queries ({uq.length}) — their workspaces (private, or shared with the listed collaborators), listed here for debugging. Their inspection decisions never touch the catalog.
           </p>
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.78rem", fontFamily: "'Space Mono', monospace" }}>
@@ -240,6 +246,7 @@ export default function AdminPage() {
                   <th style={{ ...td, textAlign: "right" }}>v</th>
                   <th style={{ ...td, textAlign: "right" }}>sources</th>
                   <th style={{ ...td, textAlign: "right" }}>inspected</th>
+                  <th style={{ ...td, textAlign: "left" }}>shared with</th>
                   <th style={{ ...td, textAlign: "left" }}>saved</th>
                 </tr>
               </thead>
@@ -252,6 +259,7 @@ export default function AdminPage() {
                     <td style={{ ...td, textAlign: "right" }}>{q.catalog_version}</td>
                     <td style={{ ...td, textAlign: "right" }}>{(q.n_results ?? 0).toLocaleString()}</td>
                     <td style={{ ...td, textAlign: "right" }}>{q.n_inspected}</td>
+                    <td style={{ ...td, color: "var(--text-dim)", maxWidth: "220px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={q.shared.join(", ")}>{q.shared.length ? q.shared.join(", ") : "—"}</td>
                     <td style={{ ...td, color: "var(--text-dim)" }}>{q.created_at.slice(0, 10)}</td>
                   </tr>
                 ))}

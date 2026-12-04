@@ -6,6 +6,7 @@ import { BASE_PATH, IS_SPAM, SITE_FIELDS } from "@/lib/site";
 // so a source looks identical however you reach it. Extracted verbatim from the
 // original app/data/search/page.tsx — behavior is unchanged.
 import { fieldReleaseVersion } from "@/lib/catalogVersion";
+import { placeUserLabel, matchNearest } from "@/lib/labelMatch";
 import { useState, useEffect, type ReactNode, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import { supabase } from "@/lib/supabase";
@@ -113,19 +114,13 @@ export type LabelRec = {
   rel?: Record<string, { id: number; sep?: number; za?: number | null; m444?: number | null; zspec?: number | null; selected?: number | null }>;
 };
 
-// Object ids differ between releases: put each label on the object of the release its field is
-// served at. Static labels carry per-release ids (`rel`); pre-v1.0 user labels are mapped through
-// labels.json `user_remap` ("field:v0.99id" -> {ver: id}). A label with no match in the served
-// release is dropped (better no name than a name on the wrong source).
-function labelForRelease(l: LabelRec, remap: Record<string, Record<string, number | null>> | undefined, isUser: boolean): LabelRec | null {
+// Object ids differ between releases: put each STATIC label on the object of the release its field
+// is served at (per-release ids in `rel`; built by make_labels.py). User labels (Supabase) are placed
+// by placeUserLabel (lib/labelMatch.ts: their own release, labels.json user_remap, or position).
+// A label with no match in the served release is dropped (better no name than a name on the wrong source).
+function labelForRelease(l: LabelRec): LabelRec | null {
   const ver = fieldReleaseVersion(l.field);
   if (ver === "0.99") return l;
-  if (isUser) {
-    const m = remap?.[`${l.field}:${l.id}`];
-    if (!m) return l;                 // added after v1.0 went live: already a current-release id
-    const nid = m[ver];
-    return nid == null ? null : { ...l, id: nid };
-  }
   const r = l.rel?.[ver];
   if (!r) return null;
   return { ...l, id: r.id, za: r.za ?? undefined, m444: r.m444 ?? undefined, zspec: r.zspec ?? undefined, selected: r.selected ?? undefined };
@@ -425,6 +420,7 @@ export async function loadField(fc: FieldConfig): Promise<{ idx: FieldIndex; zg:
       }
     } catch { /* override missing/broken: serve the index as published */ }
     _indexCache[fc.field] = idx;
+    resolvePendingLabels(fc.field);   // user names made on another release → this index, by position
     _zgridCache[fc.field] = zg;
     return { idx, zg };
   })();
@@ -639,45 +635,94 @@ export async function refreshInspections(fields: FieldConfig[]): Promise<void> {
 }
 
 // Named-object labels: the curated static list (searchindex/labels.json) merged with the
-// community-submitted names in Supabase (public.object_labels — anyone can read; logged-in
-// users add rows via the card's "Add name" form). Loaded once, cached. Empty if both absent.
+// community-submitted names in Supabase (public.object_labels — anyone can read; key/admin
+// users add rows via "＋ name" on the card, the Search table and the inspectors). Loaded once, cached.
+// Each Supabase row records the release its obj_id belongs to (`version`) and its RA/Dec: on the
+// same release it shows on that id; on another release it is re-attached to the nearest object
+// within 0.5″ once that field's index is loaded (resolvePendingLabels), else dropped.
 let _labelsCache: LabelRec[] | null = null;
 let _labelsPromise: Promise<LabelRec[]> | null = null;
-export async function loadLabels(): Promise<LabelRec[]> {
-  if (_labelsCache) return _labelsCache;
-  if (_labelsPromise) return _labelsPromise;
-  _labelsPromise = (async () => {
-    // Static curated labels first (never let a Supabase hiccup drop them).
-    let statics: LabelRec[] = [];
-    let userRemap: Record<string, Record<string, number | null>> | undefined;
-    try {
-      const data = await fetchJsonMaybeGz(`${INDEX_BASE}/labels.json`);
-      statics = (Array.isArray(data) ? data : data?.labels ?? []) as LabelRec[];
-      userRemap = Array.isArray(data) ? undefined : data?.user_remap;
-    } catch { /* static labels absent — carry on with just the Supabase ones */ }
-    // Community submissions from Supabase (public SELECT). Map each row to LabelRec shape.
-    let submitted: LabelRec[] = [];
-    try {
-      const { data } = await supabase
-        .from("object_labels").select("field, obj_id, ra, dec, name, reference");
-      submitted = (data ?? []).map((r: any): LabelRec => ({
-        name: r.name, field: r.field, id: Number(r.obj_id),
-        ra: r.ra ?? undefined, dec: r.dec ?? undefined, reference: r.reference ?? undefined,
-      }));
-    } catch { /* Supabase unreachable — serve just the static labels */ }
-    const all = [
-      ...statics.map(l => labelForRelease(l, userRemap, false)),
-      ...submitted.map(l => labelForRelease(l, userRemap, true)),
-    ].filter((l): l is LabelRec => l != null);
-    return SITE_FIELDS ? all.filter(l => SITE_FIELDS!.has(l.field)) : all;   // SPAM: CEERS names only
-  })();
-  _labelsCache = await _labelsPromise;
+let _pendingLabels: LabelRec[] = [];            // awaiting a positional match in the served index
+const _labelListeners = new Set<() => void>();
+function notifyLabels() { for (const f of _labelListeners) { try { f(); } catch { /* ignore */ } } }
+/** Subscribe to label-cache changes (a name added, or pending names matched). Returns unsubscribe. */
+export function onLabelsChanged(fn: () => void): () => void {
+  _labelListeners.add(fn);
+  return () => { _labelListeners.delete(fn); };
+}
+type LabelDbRow = { field: string; obj_id: number; ra: number | null; dec: number | null; name: string; reference: string | null; version?: string | null };
+async function fetchLabelRows(): Promise<LabelDbRow[]> {
+  const r = await supabase.from("object_labels").select("field, obj_id, ra, dec, name, reference, version");
+  if (!r.error) return (r.data ?? []) as LabelDbRow[];
+  // `version` column not there yet (SQL not run) → the pre-2026-12-04 select.
+  const r2 = await supabase.from("object_labels").select("field, obj_id, ra, dec, name, reference");
+  return (r2.data ?? []) as LabelDbRow[];
+}
+export async function loadLabels(opts?: { resolveAll?: boolean }): Promise<LabelRec[]> {
+  if (!_labelsCache) {
+    _labelsPromise ??= (async () => {
+      // Static curated labels first (never let a Supabase hiccup drop them).
+      let statics: LabelRec[] = [];
+      let userRemap: Record<string, Record<string, number | null>> | undefined;
+      try {
+        const data = await fetchJsonMaybeGz(`${INDEX_BASE}/labels.json`);
+        statics = (Array.isArray(data) ? data : data?.labels ?? []) as LabelRec[];
+        userRemap = Array.isArray(data) ? undefined : data?.user_remap;
+      } catch { /* static labels absent — carry on with just the Supabase ones */ }
+      // Community submissions from Supabase (public SELECT).
+      const placed: LabelRec[] = [];
+      const pending: LabelRec[] = [];
+      try {
+        for (const r of await fetchLabelRows()) {
+          if (SITE_FIELDS && !SITE_FIELDS.has(r.field)) continue;
+          const rec: LabelRec = {
+            name: r.name, field: r.field, id: Number(r.obj_id),
+            ra: r.ra ?? undefined, dec: r.dec ?? undefined, reference: r.reference ?? undefined,
+          };
+          const pl = placeUserLabel({ field: r.field, obj_id: Number(r.obj_id), ra: r.ra, dec: r.dec, version: r.version ?? null },
+            fieldReleaseVersion(r.field), userRemap);
+          if (pl.kind === "id") placed.push({ ...rec, id: pl.id });
+          else if (pl.kind === "match") pending.push(rec);
+        }
+      } catch { /* Supabase unreachable — serve just the static labels */ }
+      _pendingLabels = pending;
+      const all = [
+        ...statics.map(l => labelForRelease(l)),
+        ...placed,
+      ].filter((l): l is LabelRec => l != null);
+      return SITE_FIELDS ? all.filter(l => SITE_FIELDS!.has(l.field)) : all;   // SPAM: CEERS names only
+    })();
+    _labelsCache = await _labelsPromise;
+    // Fields already loaded this session: match their pending names now.
+    for (const f of new Set(_pendingLabels.map(l => l.field))) resolvePendingLabels(f);
+  }
+  if (opts?.resolveAll && _pendingLabels.length) {
+    // By-Name search wants every name: load the indexes the pending names need (once each).
+    await Promise.all([...new Set(_pendingLabels.map(l => l.field))].map(async f => {
+      const fc = SEARCH_FIELDS.find(x => x.field === f);
+      if (fc) await loadField(fc).catch(() => null);   // loadField → resolvePendingLabels(f)
+    }));
+  }
   return _labelsCache;
+}
+// Match the pending (other-release) user labels of `field` against its served index by position.
+function resolvePendingLabels(field: string) {
+  if (!_labelsCache || !_pendingLabels.length) return;
+  const idx = _indexCache[field];
+  if (!idx) return;
+  const mine = _pendingLabels.filter(l => l.field === field);
+  if (!mine.length) return;
+  _pendingLabels = _pendingLabels.filter(l => l.field !== field);
+  const ids = matchNearest(mine.map(l => ({ ra: l.ra!, dec: l.dec! })), idx);
+  let added = 0;
+  mine.forEach((l, i) => { if (ids[i] != null) { _labelsCache!.push({ ...l, id: ids[i]! }); added++; } });
+  if (added) notifyLabels();
 }
 // Push a freshly-submitted label into the module cache so an immediate re-search sees it
 // without a round-trip (the card also updates its own local state — see AddNameControl).
 export function addLabelToCache(rec: LabelRec) {
   if (_labelsCache) _labelsCache.push(rec);
+  notifyLabels();
 }
 // Synchronous lookup once labels are loaded (used to tag a freshly-fetched object).
 export function labelFor(field: string, id: number): LabelRec | undefined {
@@ -1145,6 +1190,11 @@ export function ResultCard({ src }: { src: SourceResult }) {
   // Local nickname override so a name the user submits from this card shows instantly
   // (as a ★ label) without a full reload. Falls back to the fetched famous-object label.
   const [nickname, setNickname] = useState<LabelRec | undefined>(src.nickname);
+  // A name added elsewhere (Search table / inspector "＋ name"), or matched by position later.
+  useEffect(() => onLabelsChanged(() => {
+    const l = labelFor(src.field, Number(src.row["ID"]));
+    if (l) setNickname(l);
+  }), [src]);
   const pz = src.pz;
   const za = pz["ZA"] ?? 0;
   const zl68 = pz["ZL68"] ?? 0;
@@ -1392,26 +1442,16 @@ function AddNameControl({ src, onAdded }: { src: SourceResult; onAdded: (rec: La
   const [err, setErr] = useState("");
 
   // Only key/admin may attach names (matches the object_labels insert policy). General &
-  // pending users don't see the control at all; signed-out users have no email/role.
-  if (!email || (role !== "key" && role !== "admin")) return null;
+  // pending users don't see the control at all; signed-out users have no email/role. Never on SPAM.
+  if (!email || !canAddLabels(role)) return null;
 
   const save = async () => {
-    const nm = name.trim();
-    if (!nm) { setErr("A name is required."); return; }
     setErr(""); setState("saving");
-    const field = src.field;
-    const obj_id = Number(src.row["ID"]);
     const ra = src.row["RA"] != null ? Number(src.row["RA"]) : null;
     const dec = src.row["DEC"] != null ? Number(src.row["DEC"]) : null;
-    const ref = reference.trim() || null;
-    const { error } = await supabase.from("object_labels").insert({
-      field, obj_id, ra, dec, name: nm, reference: ref, submitted_by: email,
-    });
-    if (error) { setErr(error.message); setState("idle"); return; }
-    // Reflect it locally: ★ on this card + into the search-label cache for immediate re-search.
-    const rec: LabelRec = { name: nm, field, id: obj_id, ra: ra ?? undefined, dec: dec ?? undefined, reference: ref ?? undefined };
-    onAdded(rec);
-    addLabelToCache(rec);
+    const res = await submitLabel({ field: src.field, id: Number(src.row["ID"]), ra, dec, name, reference, email });
+    if ("error" in res) { setErr(res.error); setState("idle"); return; }
+    onAdded(res.rec);   // ★ on this card (the cache + other views update via addLabelToCache)
     setState("done"); setOpen(false); setName(""); setReference("");
   };
 
@@ -1450,6 +1490,42 @@ function AddNameControl({ src, onAdded }: { src: SourceResult; onAdded: (rec: La
       {err && <span style={{ color: "var(--red)", fontSize: "0.68rem" }}>{err}</span>}
     </div>
   );
+}
+
+/** Key/admin may attach names (object_labels insert policy); never on the public SPAM build. */
+export function canAddLabels(role: string | null | undefined): boolean {
+  return !IS_SPAM && (role === "key" || role === "admin");
+}
+/** Insert a name into public.object_labels, tagged with the release the id belongs to (+ RA/Dec, so
+ *  it follows the object to other releases by position). RA/Dec default to the loaded index's.
+ *  On success the label goes into the shared cache (every view showing ★ names re-renders). */
+export async function submitLabel(a: {
+  field: string; id: number; ra?: number | null; dec?: number | null;
+  name: string; reference?: string | null; email: string | null;
+}): Promise<{ rec: LabelRec } | { error: string }> {
+  if (IS_SPAM) return { error: "Names cannot be added here." };
+  const nm = a.name.trim();
+  if (!nm) return { error: "A name is required." };
+  let ra = a.ra ?? null, dec = a.dec ?? null;
+  if (ra == null || dec == null) {
+    const idx = _indexCache[a.field];
+    const i = idx ? idx.id.indexOf(a.id) : -1;
+    if (idx && i >= 0) { ra = idx.ra[i]; dec = idx.dec[i]; }
+  }
+  if (ra == null || dec == null) return { error: "No RA/Dec for this object (needed to carry the name across releases)." };
+  const ref = (a.reference ?? "").trim() || null;
+  const version = fieldReleaseVersion(a.field);
+  const row = { field: a.field, obj_id: a.id, ra, dec, name: nm, reference: ref, submitted_by: a.email, version };
+  let { error } = await supabase.from("object_labels").insert(row);
+  if (error && /version/i.test(error.message)) {
+    // object_labels.version not added yet (SQL pending): fall back to the old row shape.
+    const { version: _v, ...old } = row; void _v;
+    ({ error } = await supabase.from("object_labels").insert(old));
+  }
+  if (error) return { error: error.message };
+  const rec: LabelRec = { name: nm, field: a.field, id: a.id, ra, dec, reference: ref ?? undefined };
+  addLabelToCache(rec);
+  return { rec };
 }
 
 // Flag a source as spurious: file it into the Supabase `flags` queue (status 'pending')

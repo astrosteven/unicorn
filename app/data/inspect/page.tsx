@@ -13,9 +13,11 @@ import dynamic from "next/dynamic";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, type Inspection, type InspectDecision } from "@/lib/supabase";
 import {
-  SEARCH_FIELDS, loadField, loadDb, fetchObject, cachedIndex, SEDPlot, PZPlot, ResultCard, clearInspectCaches,
+  SEARCH_FIELDS, loadField, loadDb, fetchObject, cachedIndex, SEDPlot, PZPlot, ResultCard, clearInspectCaches, canAddLabels,
   type SourceResult, type FieldConfig, type FieldIndex,
 } from "@/app/data/_card/objectCard";
+import { LabelQuick, useLabelsTick } from "@/app/data/_card/LabelControls";
+import { useProfile } from "@/lib/roles";
 import { precacheStamp } from "@/lib/fitsglStamp";
 import { LiveStampMontage } from "@/app/data/inspect/LiveStampMontage";
 
@@ -138,6 +140,7 @@ const FIELDS = SEARCH_FIELDS.filter(f => f.available);
 
 // ---- The inspector (two panes) ---------------------------------------------
 function Inspector({ email }: { email: string }) {
+  useLabelsTick();   // ★ names in the queue table re-render when labels load / are added
   // A one-time "send to inspector" handoff from the search page (else null → normal mode).
   const [external] = useState<ExternalQueue | null>(() => readHandoff());
   // Fields in play: the handoff's fields, or all available fields.
@@ -532,7 +535,9 @@ function Inspector({ email }: { email: string }) {
                       <span title={r.decision} style={{ display: "inline-block", width: "10px", height: "10px", borderRadius: "50%", background: decColor(r.decision), verticalAlign: "middle" }} />
                     </td>
                     <td style={{ padding: "5px 8px", textAlign: "left", color: "var(--text-muted)", whiteSpace: "nowrap" }}>{r.field}</td>
-                    <td style={{ padding: "5px 8px", textAlign: "right", color: "var(--accent)", fontWeight: 700 }}>{r.id}</td>
+                    <td style={{ padding: "5px 8px", textAlign: "right", color: "var(--accent)", fontWeight: 700 }}>
+                      <LabelQuick field={r.field} id={r.id} canAdd={false} email={null} compact />{" "}{r.id}
+                    </td>
                     <td style={{ padding: "5px 8px", textAlign: "right", color: "var(--text-muted)" }}>{r.ra != null ? r.ra.toFixed(5) : "—"}</td>
                     <td style={{ padding: "5px 8px", textAlign: "right", color: "var(--text-muted)" }}>{r.dec != null ? r.dec.toFixed(5) : "—"}</td>
                     <td style={{ padding: "5px 8px", textAlign: "right", color: "var(--text)" }}>{r.za != null ? r.za.toFixed(2) : "—"}</td>
@@ -597,6 +602,9 @@ function Inspector({ email }: { email: string }) {
 // the "why not selected" reasons, then SED + P(z) + the hard-stretched 1.5" color in a
 // single row, with the filter-stamp montage below. No properties grid / flag button.
 export function InspectCard({ src }: { src: SourceResult }) {
+  // ★ name / quick "＋ name" (key/admin) for the inspected object (named labels, object_labels).
+  const { session, role } = useProfile();
+  useLabelsTick();
   const za = src.pz["ZA"] ?? 0;
   const normalize = (arr: number[] | undefined, grid: number[] | undefined) => {
     if (!arr || !grid || arr.length !== grid.length) return undefined;
@@ -643,6 +651,11 @@ export function InspectCard({ src }: { src: SourceResult }) {
     <div className="card" style={{ padding: "0.8rem 1rem" }}>
       <div className="mono" style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "6px 12px", fontSize: "0.76rem", marginBottom: fails.length ? "4px" : "8px" }}>
         <span>
+          <span style={{ marginRight: "6px" }}>
+            <LabelQuick field={src.field} id={Number(src.row["ID"])}
+              ra={ra != null ? Number(ra) : null} dec={dec != null ? Number(dec) : null}
+              canAdd={canAddLabels(role)} email={session?.user.email ?? null} />
+          </span>
           <b style={{ color: "var(--accent)" }}>ID {src.row["ID"]}</b>
           <span style={{ color: "var(--text-muted)" }}> · {src.field} · tier{src.row["DEPTHTIER"] ?? "—"}</span>
           <span style={{ color: "var(--text)" }}> · z_a={za.toFixed(2)}</span>
