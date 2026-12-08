@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, type SavedQuery, type QueryMember } from "@/lib/supabase";
+import { downloadQueryTable } from "./queryTable";
 
 type Prog = { keep: number; remove: number; undecided: number; total: number };
 type Row = SavedQuery & { id: string; created_at: string; _prog?: Prog; _members?: QueryMember[]; _sharedBy?: string | null };
@@ -160,6 +161,15 @@ function QueryCard({ q, owner, onRename, onDelete, onLeave, onChanged }: {
   onRename?: (q: Row) => void; onDelete?: (q: Row) => void; onLeave?: (q: Row) => void; onChanged: () => void;
 }) {
   const [shareOpen, setShareOpen] = useState(false);
+  const [dl, setDl] = useState<string>("");        // download progress ("" = idle)
+  const [dlNote, setDlNote] = useState<string>("");
+  async function download() {
+    if (dl) return;
+    setDlNote(""); setDl("starting…");
+    try { setDlNote(await downloadQueryTable(q.id, q.name, m => setDl(m))); }
+    catch (e) { setDlNote(`download failed: ${e instanceof Error ? e.message : String(e)}`); }
+    finally { setDl(""); }
+  }
   const nMem = q._members?.length ?? 0;
   const btn: React.CSSProperties = { background: "none", border: "none", color: "var(--text-dim)", fontSize: "0.72rem", cursor: "pointer" };
   return (
@@ -197,11 +207,15 @@ function QueryCard({ q, owner, onRename, onDelete, onLeave, onChanged }: {
         </Link>
         <Link href={searchHref(q)} className="mono" title="Open this query in Search to edit or re-run it"
           style={{ textDecoration: "none", color: "var(--text-dim)", fontSize: "0.72rem" }}>↻ rerun</Link>
+        <button onClick={download} disabled={!!dl} className="mono"
+          title="Download a CSV of this query's sources: catalog columns, the shared decision / weight / notes, and (≤2,000 sources) every band's flux + error"
+          style={{ ...btn, color: dl ? "var(--text-dim)" : "var(--accent)" }}>{dl ? `⬇ ${dl}` : "⬇ table"}</button>
         {owner && <button onClick={() => setShareOpen(o => !o)} className="mono" style={{ ...btn, color: shareOpen ? "var(--accent)" : btn.color }}>share{nMem ? ` (${nMem})` : ""}</button>}
         {owner && <button onClick={() => onRename?.(q)} className="mono" style={btn}>rename</button>}
         {owner && <button onClick={() => onDelete?.(q)} className="mono" style={btn}>delete</button>}
         {!owner && <button onClick={() => onLeave?.(q)} className="mono" style={btn}>leave</button>}
       </div>
+      {dlNote && <div className="mono" style={{ fontSize: "0.68rem", color: dlNote.startsWith("download failed") ? "var(--red)" : "var(--amber)", marginTop: "6px" }}>{dlNote}</div>}
       {owner && shareOpen && <SharePanel q={q} onChanged={onChanged} />}
     </div>
   );
