@@ -17,7 +17,8 @@ import { LabelChip, useLabelsTick } from "@/app/data/_card/LabelControls";
 import { labelFor } from "@/app/data/_card/objectCard";
 import { savedVersionFor } from "@/lib/catalogVersion";
 import { shortEmail, shortWhen } from "@/lib/labelMatch";
-import { InspectCard } from "@/app/data/inspect/page";
+import { InspectCard, INSPECT_STAMP_BANDS } from "@/app/data/inspect/page";
+import { precacheStamp } from "@/lib/fitsglStamp";
 import { FITSGL_BASE } from "@/app/data/_card/FitsglCutout";
 import { BASE_PATH } from "@/lib/site";
 
@@ -170,7 +171,8 @@ function Inner() {
   const [card, setCard] = useState<SourceResult | null | "loading" | "notfound">(null);
   const [sortKey, setSortKey] = useState<SortKey>("za");
   const [sortDir, setSortDir] = useState<1 | -1>(-1);   // default: brightest/highest-z first
-  const cardCache = useRef(new Map<string, SourceResult | null>());
+  const cardCache = useRef(new Map<string, SourceResult>());   // success only — a stalled fetch must not poison a row
+  const inflight = useRef(new Map<string, Promise<SourceResult | null>>());   // shared by the active load + prefetch
   // Cross-match against an uploaded RA/Dec list (exploration aid; never persisted / never touches the catalog).
   const [xmText, setXmText] = useState("");
   const [xmRadius, setXmRadius] = useState("0.5");
@@ -239,26 +241,44 @@ function Inner() {
         applyDecision(r, m.get(k));
       }
       setXlateNote(notes.length ? notes.join(" · ") : null);
-      setRows(base);                             // show fast (field/id/decision)…
+      setRows(base.map(r => ({ ...r })));        // show fast (field/id/decision)…
       if (base.length) setSelKey(rowKey(base[0]));
-      // …then enrich with sortable quantities from each field's index + db.
+      // …then enrich with sortable quantities from each field's index — all fields IN PARALLEL, each
+      // published as soon as its index is in (was: one field after another, and each also waited on
+      // the Dense-Basis sidecar, which v1.0 lacks → a slow Corral fallback before anything showed).
+      // M* fills in afterwards, never blocking the table.
       const fields = [...new Set(base.map(r => r.field))];
-      for (const f of fields) {
+      // Merge ONLY the enriched columns into the live rows, so decisions / notes / weights made
+      // while a field (or its M*) was still loading are never reverted.
+      const baseBy = new Map(base.map(r => [rowKey(r), r]));
+      const publish = () => {
+        if (cancel) return;
+        setRows(rs => rs?.map(r => {
+          const b = baseBy.get(rowKey(r));
+          return b ? { ...r, ra: b.ra, dec: b.dec, za: b.za, mabs: b.mabs, m277: b.m277, m444: b.m444, mstar: b.mstar } : r;
+        }) ?? rs);
+      };
+      await Promise.all(fields.map(async f => {
         const fc = SEARCH_FIELDS.find(x => x.field === f);
-        if (!fc) continue;
-        await loadField(fc);
-        const dbmass = (await loadDb(fc).catch(() => null))?.mass ?? null;
+        if (!fc) return;
+        await loadField(fc).catch(() => null);
         if (cancel) return;
         const idx = cachedIndex(f);
-        if (!idx) continue;
+        if (!idx) return;
+        const want = new Set(base.filter(r => r.field === f).map(r => r.id));
         const pos = new Map<number, number>();
-        for (let i = 0; i < idx.n; i++) pos.set(idx.id[i], i);
+        for (let i = 0; i < idx.n && pos.size < want.size; i++) if (want.has(idx.id[i])) pos.set(idx.id[i], i);
         for (const r of base) if (r.field === f) {
           const i = pos.get(r.id);
-          if (i != null) { r.ra = idx.ra[i] ?? null; r.dec = idx.dec[i] ?? null; r.za = idx.za?.[i] ?? null; r.mabs = idx.mabs?.[i] ?? null; r.mstar = dbmass?.[i] ?? null; r.m277 = idx.m277?.[i] ?? null; r.m444 = idx.m444?.[i] ?? null; }
+          if (i != null) { r.ra = idx.ra[i] ?? null; r.dec = idx.dec[i] ?? null; r.za = idx.za?.[i] ?? null; r.mabs = idx.mabs?.[i] ?? null; r.m277 = idx.m277?.[i] ?? null; r.m444 = idx.m444?.[i] ?? null; }
         }
-      }
-      if (!cancel) setRows([...base]);           // re-set with enriched values
+        publish();
+        void loadDb(fc).catch(() => null).then(db => {
+          const mass = db?.mass; if (!mass || cancel) return;
+          for (const r of base) if (r.field === f) { const i = pos.get(r.id); if (i != null) r.mstar = mass[i] ?? null; }
+          publish();
+        });
+      }));
     })();
     return () => { cancel = true; };
   }, [session, qid]);
@@ -285,26 +305,77 @@ function Inner() {
     return view.filter(r => (xmFilter === "in") === xm.matched.has(rowKey(r)));
   }, [view, xm, xmFilter]);
 
-  // Load the selected object's card (cached per row).
-  useEffect(() => {
-    if (!selKey || !rows) return;
-    const row = rows.find(r => rowKey(r) === selKey);
-    if (!row) return;
-    const cached = cardCache.current.get(selKey);
-    if (cached !== undefined) { setCard(cached ?? "notfound"); return; }
-    setCard("loading");
-    const fc = SEARCH_FIELDS.find(f => f.field === row.field);
-    if (!fc) { setCard("notfound"); return; }
-    let cancel = false;
-    (async () => {
-      const { zg } = await loadField(fc);
-      const s = await fetchObject(fc, row.id, zg);
-      if (cancel) return;
-      cardCache.current.set(selKey, s);
-      setCard(s ?? "notfound");
+  // Fetch (or reuse) one row's card. Keyed by field:id, so a re-sort / refresh / weight save never
+  // refetches, and the active load + prefetch share one in-flight request.
+  const getCard = useCallback((field: string, id: number): Promise<SourceResult | null> => {
+    const key = `${field}:${id}`;
+    const hit = cardCache.current.get(key);
+    if (hit) return Promise.resolve(hit);
+    const existing = inflight.current.get(key);
+    if (existing) return existing;
+    const fc = SEARCH_FIELDS.find(f => f.field === field);
+    const p = (async () => {
+      try {
+        if (!fc) return null;
+        const { zg } = await loadField(fc);
+        const s = await fetchObject(fc, id, zg);
+        if (s) cardCache.current.set(key, s);
+        return s;
+      } catch { return null; }
+      finally { inflight.current.delete(key); }
     })();
-    return () => { cancel = true; };
-  }, [selKey, rows]);
+    inflight.current.set(key, p);
+    return p;
+  }, []);
+
+  // Show the selected object's card (from cache if warm). Depends on the row's identity only — not
+  // on `rows`, which changes on every refresh / save and used to cancel + restart the fetch.
+  const selRef = useRef(selKey); selRef.current = selKey;
+  const selIdent = useMemo(() => {
+    const r = rows?.find(x => rowKey(x) === selKey);
+    return r ? `${r.field}:${r.id}` : null;
+  }, [rows, selKey]);
+  useEffect(() => {
+    if (!selIdent || !selKey) return;
+    const [field, idStr] = [selIdent.slice(0, selIdent.lastIndexOf(":")), selIdent.slice(selIdent.lastIndexOf(":") + 1)];
+    const hit = cardCache.current.get(selIdent);
+    if (hit) { setCard(hit); return; }
+    setCard("loading");
+    const want = selKey;
+    getCard(field, Number(idStr)).then(s => { if (selRef.current === want) setCard(s ?? "notfound"); });
+  }, [selIdent, selKey, getCard]);
+
+  // Prefetch the next rows in the shown order (cards + the inspector's live band stamps) so stepping
+  // through the queue is instant — same scheme as the main Inspect page: a bounded pool of workers,
+  // nearest-ahead first, cancelled when the selection moves (a cold stamp is a ~10 s job; firing
+  // them all at once overloads Corral and they all fail).
+  const PRECACHE_AHEAD = 20, PRECACHE_CONCURRENCY = 3;
+  const precacheGen = useRef(0);
+  const shownRef = useRef<Row[]>([]);
+  shownRef.current = shown;
+  useEffect(() => {
+    if (!selKey) return;
+    const gen = ++precacheGen.current;
+    const v = shownRef.current;
+    const pos = v.findIndex(r => rowKey(r) === selKey);
+    if (pos < 0) return;
+    const ahead = v.slice(pos + 1, pos + 1 + PRECACHE_AHEAD);
+    let i = 0;
+    const worker = async () => {
+      while (i < ahead.length && precacheGen.current === gen) {
+        const r = ahead[i++];
+        const src = await getCard(r.field, r.id);
+        if (precacheGen.current !== gen) return;
+        if (!src) continue;
+        if (src.stampUrl && typeof Image !== "undefined") { const im = new Image(); im.src = src.stampUrl; }
+        const ra = Number(src.row["RA"]), dec = Number(src.row["DEC"]);
+        if (Number.isFinite(ra) && Number.isFinite(dec)) {
+          try { await precacheStamp(src.field, ra, dec, INSPECT_STAMP_BANDS); } catch { /* best-effort */ }
+        }
+      }
+    };
+    for (let w = 0; w < PRECACHE_CONCURRENCY; w++) void worker();
+  }, [selKey, rows != null, getCard]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const sel = useMemo(() => rows?.find(r => rowKey(r) === selKey) ?? null, [rows, selKey]);
 
@@ -437,7 +508,7 @@ function Inner() {
   const mappable = useMemo(() => shown.filter(r => FITSGL_BASE[r.field]), [shown]);
   function viewOnMap() {
     if (!mappable.length || !query || query === "notfound") return;
-    const objects = mappable.map(r => ({ field: r.field, id: r.id, ra: r.ra, dec: r.dec }));
+    const objects = mappable.map(r => ({ field: r.field, id: r.id, ra: r.ra, dec: r.dec, weight: r.weight }));
     try {
       localStorage.setItem("mapQueue", JSON.stringify({ label: `saved query: ${query.name}`, ts: Date.now(), objects }));
     } catch { /* quota — open the map anyway */ }
@@ -499,15 +570,22 @@ function Inner() {
           {prog && <>  ·  inspected {prog.total}/{rows!.length}  (<span style={{ color: "var(--green)" }}>{prog.keep}k</span>/<span style={{ color: "var(--amber)" }}>{prog.undecided}u</span>/<span style={{ color: "var(--red)" }}>{prog.remove}r</span>)</>}
           {"  ·  "}
           <button onClick={exportCsv} className="mono" style={{ background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontSize: "0.72rem", padding: 0 }}>↓ export CSV</button>
-          {"  ·  "}
-          <button onClick={viewOnMap} disabled={!mappable.length} className="mono"
-            title={mappable.length ? `Open the ${mappable.length.toLocaleString()} listed source${mappable.length === 1 ? "" : "s"} on the color map (new tab)${xm && xmFilter !== "all" ? " — honours the cross-match filter" : ""}` : "No listed sources are on a field with a map"}
-            style={{ background: "none", border: "none", color: mappable.length ? "var(--accent)" : "var(--text-dim)", cursor: mappable.length ? "pointer" : "default", fontSize: "0.72rem", padding: 0 }}>◎ view on map</button>
+
         </span>
         {xlateNote && (
           <div className="mono" style={{ fontSize: "0.7rem", color: "var(--amber)", marginTop: "4px" }}>
             Object ids differ between releases — {xlateNote}.
           </div>
+        )}
+      </div>
+      <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap", margin: "8px 0 10px" }}>
+        <button onClick={viewOnMap} disabled={!mappable.length}
+          title={mappable.length ? `Open the ${mappable.length.toLocaleString()} listed source${mappable.length === 1 ? "" : "s"} on the color map (new tab)${xm && xmFilter !== "all" ? " — honours the cross-match filter" : ""}. On the map, tick "size by weight" to scale markers by weight.` : "No listed sources are on a field with a map"}
+          style={{ background: mappable.length ? "linear-gradient(135deg, var(--purple-mid), var(--lavender))" : "var(--bg-card2)", color: mappable.length ? "var(--text)" : "var(--text-dim)", border: "none", borderRadius: "6px", padding: "8px 18px", cursor: mappable.length ? "pointer" : "not-allowed", fontFamily: "'Space Mono', monospace", fontSize: "0.85rem", fontWeight: 700 }}>
+          ◎ View on map{mappable.length ? ` (${mappable.length.toLocaleString()})` : ""}
+        </button>
+        {rows && rows.some(r => r.weight != null) && (
+          <span className="mono" style={{ fontSize: "0.7rem", color: "var(--text-dim)" }}>weights travel to the map — tick “size by weight” there</span>
         )}
       </div>
       <p className="mono" style={{ fontSize: "0.68rem", color: "var(--text-dim)", marginBottom: "12px" }}>

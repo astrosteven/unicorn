@@ -32,7 +32,7 @@ const INSPECT_TRILOGY = { noiselum: 0.32, noisesig: 1.0, noisesig0: 1.0 };
 // so the full set loads fast; it also filters to whatever exists per field, so this union works
 // for every field (CEERS shows ~23, NGDEEP ~11). Prefetch + fetch MUST use the same list
 // (shared cache key). WFC3 is excluded (not uploaded, and would 403 per-band).
-const INSPECT_STAMP_BANDS = [
+export const INSPECT_STAMP_BANDS = [
   "f435w", "f606w", "f070w", "f775w", "f814w", "f090w", "f850l",
   "f115w", "f140m", "f150w", "f162m", "f182m", "f200w", "f210m",
   "f250m", "f277w", "f300m", "f335m", "f356w", "f360m", "f410m", "f430m", "f444w", "f460m", "f480m",

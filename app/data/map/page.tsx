@@ -95,7 +95,7 @@ function initialFov(): number {
 // The Search page stashes the matched objects in localStorage["mapQueue"] (localStorage,
 // not sessionStorage — it must survive the new tab). One queued object: which field it's
 // on + its id + sky position (for the auto-fit bounding box). Read ONCE on load.
-type QueuedObj = { field: string; id: number; ra: number | null; dec: number | null };
+type QueuedObj = { field: string; id: number; ra: number | null; dec: number | null; weight?: number | null };
 type MapQueue = { label: string; ts: number; objects: QueuedObj[] };
 const MAP_QUEUE_MAX_AGE_MS = 60 * 60 * 1000;   // 1 h — stale handoffs are ignored
 
@@ -227,6 +227,15 @@ export default function MapPage() {
   const [queueOn, setQueueOn] = useState<boolean>(() => mapQueueRef.current != null);
   // The queued id set for the ACTIVE field — MapViewer filters its overlay to just these.
   // Re-derived whenever the active field or the on/off toggle changes.
+  // Saved-query weights for the active field (only if any queued object carries one) + the toggle.
+  const queuedWeightsAll = useMemo<Map<number, number> | null>(() => {
+    const q = mapQueueRef.current;
+    if (!q) return null;
+    const m = new Map<number, number>();
+    for (const o of q.objects) if (o.field === activeField.field && typeof o.weight === "number" && Number.isFinite(o.weight)) m.set(o.id, o.weight);
+    return m.size ? m : null;
+  }, [activeField]);
+  const [sizeByWeight, setSizeByWeight] = useState(false);
   const queuedIds = useMemo<Set<number> | null>(
     () => (queueOn ? queueIdsForField(mapQueueRef.current, activeField.field) : null),
     [queueOn, activeField],
@@ -562,6 +571,14 @@ export default function MapPage() {
                 {mapQueueRef.current.label}
               </span>
             )}
+            {queuedWeightsAll && (
+              <label className="mono" title="Draw each queried object as a circle sized by its saved-query weight (bigger = higher weight)"
+                style={{ fontSize: "0.72rem", color: "var(--accent2)", display: "flex", alignItems: "center", gap: "5px", cursor: "pointer" }}>
+                <input type="checkbox" checked={sizeByWeight} onChange={e => setSizeByWeight(e.target.checked)} />
+                size by weight
+                <span style={{ color: "var(--text-dim)" }}>({queuedWeightsAll.size.toLocaleString()} weighted)</span>
+              </label>
+            )}
             <button
               onClick={() => setQueueOn(false)}
               className="mono"
@@ -612,6 +629,7 @@ export default function MapPage() {
             configUrl={configUrl}
             filters={filters}
             queuedIds={queuedIds}
+            queuedWeights={queueOn && sizeByWeight ? queuedWeightsAll : null}
             zspecIds={zspecIds}
             onSourceClick={openSource}
             onCount={setShown}

@@ -539,6 +539,7 @@ export default function MapViewer({
   configUrl,
   filters,
   queuedIds,
+  queuedWeights,
   zspecIds,
   onSourceClick,
   onCount,
@@ -558,6 +559,9 @@ export default function MapViewer({
   /** Search → map handoff: when non-null, draw ONLY sources whose id ∈ this set (the
    *  queried objects for the active field). When null, draw every source (default). */
   queuedIds?: Set<number> | null;
+  /** Saved-query → map: per-id weight for the active field. When non-null, queued sources are drawn
+   *  as circles whose radius scales with weight (linear over the weights' range); unweighted ones small. */
+  queuedWeights?: Map<number, number> | null;
   /** Ids (this field) that have a campfire spec-z — drawn green, overriding selected/not. */
   zspecIds?: Set<number> | null;
   /** Upload → map: arbitrary user-supplied sky positions to plot as-is (not catalog objects),
@@ -815,6 +819,8 @@ export default function MapViewer({
   // per-frame project() reads the latest without re-subscribing. null = draw all sources.
   const queuedIdsRef = useRef<Set<number> | null>(queuedIds ?? null);
   queuedIdsRef.current = queuedIds ?? null;
+  const queuedWeightsRef = useRef<Map<number, number> | null>(queuedWeights ?? null);
+  queuedWeightsRef.current = queuedWeights ?? null;
   // Campfire spec-z id set for this field (green glyphs), same live-ref pattern.
   const zspecIdsRef = useRef<Set<number> | null>(zspecIds ?? null);
   zspecIdsRef.current = zspecIds ?? null;
@@ -1393,7 +1399,7 @@ export default function MapViewer({
     countShown(sourcesRef.current);
     project();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queuedIds, zspecIds]);
+  }, [queuedIds, zspecIds, queuedWeights]);
 
   // Project the (culled) filtered sources to screen glyphs for the current frame. Reads
   // sourcesRef + the live viewer handle; called from onFrame and on filter change.
@@ -1766,6 +1772,16 @@ export default function MapViewer({
     // on the first N. Zoomed in (few visible) the stride is 1 and every visible source
     // is drawn. Only the sampled survivors are projected to screen.
     const stride = Math.max(1, Math.ceil(visible.length / MAX_GLYPHS));
+    // Size-by-weight (saved query → map): radius 3–18 px (× markerScale), linear in weight over the
+    // weights' own range; equal weights → mid size; sources without a weight → smallest.
+    const wts = catalogModeRef.current ? null : queuedWeightsRef.current;
+    let wLo = Infinity, wHi = -Infinity;
+    if (wts) for (const w of wts.values()) { if (w < wLo) wLo = w; if (w > wHi) wHi = w; }
+    const wRadius = (id: number): number => {
+      const w = wts!.get(id);
+      const f = w == null ? 0 : (wHi > wLo ? (w - wLo) / (wHi - wLo) : 0.5);
+      return (w == null ? 2.5 : 4 + 14 * f) * Math.min(markerScale, 1.5);
+    };
     const out: Glyph[] = [];
     for (let k = 0; k < visible.length && out.length < MAX_GLYPHS; k += stride) {
       const s = visible[k];
@@ -1774,6 +1790,7 @@ export default function MapViewer({
       const scx = c.x - rect.left, scy = c.y - rect.top;
 
       const zspec = zids?.has(s.id) ?? false;
+      if (wts) { out.push({ id: s.id, sel: s.sel, zspec, cx: scx, cy: scy, r: wRadius(s.id) }); continue; }
       if (asDot || !(s.semiA > 0 && s.semiB > 0) || Number.isNaN(s.th)) {
         out.push({ id: s.id, sel: s.sel, zspec, cx: scx, cy: scy, r: (asDot ? 1.6 : 4) * markerScale });
         continue;
