@@ -68,7 +68,8 @@ const QUERY_NUM = ["za", "zl68", "zu68", "z_lowz", "chia", "chia_lowz", "m277", 
   "czspec", "czqual",
   ...DB_COLS,   // Dense Basis physical properties (all fields except EGS/COSMOS): mass/av/sfr10/sfr100 + _16/_84
   "rh_277", "rh_444", "kron_radius", "a_image", "b_image", "x", "y", "depthtier",
-  "ra", "dec", "selected", "inspected", "sample"];
+  "ra", "dec", "selected", "inspected", "sample",
+  "detflag", "pixflag", "zflag", "zsubbits", "nzfail"];
 const QUERY_STR = ["field", "detectcat", "tile"];
 
 // Per-filter photometry is queryable too. The site stores NATIVE bare flux_<f> + fluxerr_<f>
@@ -80,7 +81,7 @@ const QUERY_STR = ["field", "detectcat", "tile"];
 // Colors use a 1σ UPPER LIMIT (flux → fluxerr) for any band with S/N < 1, matching how
 // a dropout is treated in the catalog. A field lacking a band yields no match for it.
 const KNOWN_FILTERS = new Set(Object.keys(FILTER_WAVES).map(f => f.toLowerCase()));
-const RE_MAGSNR = /^(mag|snr|flux)_([a-z0-9]+)$/;
+const RE_MAGSNR = /^(mag|snr|flux|fluxerr)_([a-z0-9]+)$/;
 const RE_COLOR  = /^([a-z][a-z0-9]*)-([a-z][a-z0-9]*)$/;
 const LIMIT_SNR = 1;   // bands with S/N below this are treated as non-detections in colors
 // A fluxerr at/above this is a no-coverage SENTINEL (the catalog fills ~1e12), NOT a real 1σ
@@ -88,10 +89,16 @@ const LIMIT_SNR = 1;   // bands with S/N below this are treated as non-detection
 // "1σ upper limit = 1e12 nJy" colors or absurd SNRs.
 const SENTINEL_ERR = 1e9;
 
+// The photo-z sub-criteria, in zsubBits bit order (bit b set = criterion b FAILS). Identical in every
+// v0.99/v1.0 search index (`zsubCriteria`); zflag = 1 exactly when zsubBits = 0.
+export const ZSUB_CRITERIA = ["intpz", "chia", "dchi2", "snr_break", "rh", "za", "eelg", "dz_circ"];
+const RE_ZCRIT = /^(zfail|sel_no)_([a-z0-9_]+)$/;
+const zcritBit = (name: string) => ZSUB_CRITERIA.indexOf(name);
 // Is `f` a queryable field name (built-in, per-filter, or color)?
 function isKnownField(f: string): boolean {
   if (QUERY_NUM.includes(f) || QUERY_STR.includes(f) || INT_PZ_SET.has(f)) return true;
   let m: RegExpMatchArray | null;
+  if ((m = f.match(RE_ZCRIT))) return zcritBit(m[2]) >= 0;
   if ((m = f.match(RE_MAGSNR))) return KNOWN_FILTERS.has(m[2]);
   if ((m = f.match(RE_COLOR)))  return KNOWN_FILTERS.has(m[1]) && KNOWN_FILTERS.has(m[2]);
   return false;
@@ -109,9 +116,32 @@ function bandColorFlux(r: IdxRow, band: string): number | null {
 export function colGetter(col: string): (r: IdxRow) => number | string | null {
   let m: RegExpMatchArray | null;
   if ((m = col.match(/^flux_([a-z0-9]+)$/)) && KNOWN_FILTERS.has(m[1])) {
-    const fc = `flux_${m[1]}`;
-    return r => { const f = r[fc]; return typeof f === "number" ? f : null; };
+    // No coverage (fluxerr = the ~1e12 sentinel, flux = -0.0001) → missing, not a value: such a
+    // source never satisfies a flux comparison, and `flux_<f> = none` finds it.
+    const fc = `flux_${m[1]}`, ec = `fluxerr_${m[1]}`;
+    return r => { const f = r[fc], e = r[ec]; return (typeof f === "number" && typeof e === "number" && e < SENTINEL_ERR) ? f : null; };
   }
+  if ((m = col.match(/^fluxerr_([a-z0-9]+)$/)) && KNOWN_FILTERS.has(m[1])) {
+    const ec = `fluxerr_${m[1]}`;
+    return r => { const e = r[ec]; return (typeof e === "number" && e < SENTINEL_ERR) ? e : null; };
+  }
+  // Selection bookkeeping. zfail_<crit> = 1 if that photo-z criterion fails; nzfail = how many fail;
+  // sel_no_<crit> = 1 if the source would be `selected` with that ONE criterion dropped
+  // (selected = detflag · pixflag · zflag · [depthtier ≠ −1] · [inspected ≠ 0], exact for every v1.0 field).
+  if ((m = col.match(RE_ZCRIT)) && zcritBit(m[2]) >= 0) {
+    const bit = 1 << zcritBit(m[2]);
+    if (m[1] === "zfail") return r => (typeof r.zsubbits === "number" ? ((r.zsubbits & bit) ? 1 : 0) : null);
+    return r => {
+      const b = r.zsubbits;
+      if (typeof b !== "number" || typeof r.detflag !== "number") return null;
+      if (r.selected === 1) return 1;
+      return (r.detflag === 1 && r.pixflag === 1 && (b & ~bit) === 0 && r.depthtier !== -1 && r.inspected !== 0) ? 1 : 0;
+    };
+  }
+  if (col === "nzfail") return r => {
+    let b = r.zsubbits; if (typeof b !== "number") return null;
+    let n = 0; while (b) { n += b & 1; b >>>= 1; } return n;
+  };
   if ((m = col.match(/^mag_([a-z0-9]+)$/)) && KNOWN_FILTERS.has(m[1])) {
     const fc = `flux_${m[1]}`;
     return r => { const f = r[fc]; return (typeof f === "number" && f > 0) ? 31.4 - 2.5 * Math.log10(f) : null; };
@@ -131,7 +161,7 @@ export function colGetter(col: string): (r: IdxRow) => number | string | null {
 function neededIndexCols(query: string): string[] {
   const q = query.toLowerCase();
   const bands = new Set<string>();
-  for (const m of q.matchAll(/\b(?:mag|snr|flux)_([a-z0-9]+)\b/g)) if (KNOWN_FILTERS.has(m[1])) bands.add(m[1]);
+  for (const m of q.matchAll(/\b(?:mag|snr|flux|fluxerr)_([a-z0-9]+)\b/g)) if (KNOWN_FILTERS.has(m[1])) bands.add(m[1]);
   for (const m of q.matchAll(/\b([a-z][a-z0-9]*)-([a-z][a-z0-9]*)\b/g)) {
     if (KNOWN_FILTERS.has(m[1])) bands.add(m[1]);
     if (KNOWN_FILTERS.has(m[2])) bands.add(m[2]);
@@ -399,14 +429,15 @@ export function makePredicate(query: string): { test: Pred; need: string[] } | {
   };
   // Protect the "and" inside `between a and b` so tokenizing on AND/OR won't split it.
   // "__and__" has no \band\b boundary (underscores are word chars), so the tokenizer skips it.
-  q = q.replace(/between\s+(-?[\d.]+)\s+and\s+(-?[\d.]+)/g, "between $1 __and__ $2");
+  const NUM_RE = "[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?";   // plain or scientific (1e12, 2.5e-3)
+  q = q.replace(new RegExp(`between\\s+(${NUM_RE})\\s+and\\s+(${NUM_RE})`, "g"), "between $1 __and__ $2");
 
   const FIELD = "([a-z][\\w]*(?:-[a-z0-9]+)?)";
   // Parse ONE leaf condition -> predicate (or an error).
   function parseLeaf(raw: string): Pred | { error: string } {
     const part = raw.replace(/__and__/g, "and").trim();
     let m: RegExpMatchArray | null;
-    if ((m = part.match(new RegExp(`^${FIELD}\\s+between\\s+(-?[\\d.]+)\\s+and\\s+(-?[\\d.]+)$`)))) {
+    if ((m = part.match(new RegExp(`^${FIELD}\\s+between\\s+(${NUM_RE})\\s+and\\s+(${NUM_RE})$`)))) {
       const f = m[1], lo = parseFloat(m[2]), hi = parseFloat(m[3]);
       if (!known(f)) return { error: `Unknown field "${f}"` };
       if (QUERY_STR.includes(f)) return { error: `"${f}" can't use between (not numeric)` };
@@ -1430,6 +1461,8 @@ export default function SearchPage() {
       detectcat: idx.detectcat?.[i] ?? null, tile: idx.tile?.[i] ?? null,
       selected: idx.selected?.[i] ?? null, inspected: idx.inspected?.[i] ?? null,
       sample: idx.sample?.[i] ?? null,
+      detflag: idx.detflag?.[i] ?? null, pixflag: idx.pixflag?.[i] ?? null, zflag: idx.zflag?.[i] ?? null,
+      zsubbits: idx.zsubBits?.[i] ?? null,
     };
   }
   // Build a displayed table row from an index row `r`, evaluating the dynamic columns
@@ -2258,10 +2291,15 @@ export default function SearchPage() {
                   ["x / y", "pixel position on the mosaic"],
                   ["depthtier", "imaging depth tier (integer)"],
                   ["selected / inspected / sample", "flags (0 or 1)"],
+                  ["detflag / pixflag / zflag", "the three selection groups (1 = passes): detection, pixel, photo-z; selected = all three, depthtier ≠ −1, not removed by inspection"],
+                  ["zfail_<crit>", `1 if that photo-z criterion fails; crit = ${ZSUB_CRITERIA.join(", ")}`],
+                  ["nzfail", "number of photo-z criteria failed (0 ⇔ zflag = 1)"],
+                  ["sel_no_<crit>", "1 if the source would be selected with that one criterion dropped, e.g. sel_no_dchi2 = 1 and selected = 0"],
                   ["field", "field name, e.g. CEERS"],
                   ["detectcat", "detection catalog: cold / hot"],
                   ["tile", "mosaic tile (COSMOS, EGS), e.g. A1 / NE"],
-                  ["flux_<filt>", "native flux (nJy); queryable bands only (list below)"],
+                  ["flux_<filt>", "native flux (nJy); queryable bands only (list below). No coverage = missing (flux_<filt> = none)"],
+                  ["fluxerr_<filt>", "native 1σ flux error (nJy); no-coverage sentinel (1e12) reads as missing"],
                   ["mag_<filt>", "AB mag = 31.4 − 2.5·log(flux), e.g. mag_f277w"],
                   ["snr_<filt>", "S/N = flux / fluxerr, e.g. snr_f444w"],
                   ["dist(ra, dec)", "angular distance in arcsec from a position: decimal degrees or hh:mm:ss ±dd:mm:ss, e.g. dist(189.4540, 62.2026) < 3"],
@@ -2297,7 +2335,11 @@ export default function SearchPage() {
                 <div style={{ marginTop: "8px", padding: "7px 10px", background: "rgba(240,192,112,0.06)", border: "1px solid rgba(240,192,112,0.22)", borderRadius: "6px", color: "var(--text-dim)", fontSize: "0.72rem", lineHeight: 1.7 }}>
                   <span style={{ color: "var(--amber)", fontWeight: 700 }}>Precision:</span> per-filter queries use the
                   native catalog flux (bare <span className="mono">FLUX_&lt;f&gt;</span>/<span className="mono">FLUXERR</span>),
-                  stored to 4 significant figures — derived mag/S/N/color match the catalog to ≲10⁻³. Redshifts, M_UV,
+                  stored to 4 significant figures — derived mag/S/N/color match the catalog to ≲10⁻³. Because of the
+                  rounding, prefer &gt;/&lt;/between over exact <span className="mono">=</span> on measured values. Bands with
+                  no coverage (catalog FLUXERR = 1e12, FLUX = −0.0001) read as <i>missing</i>: they never pass a
+                  flux/mag/S/N/color cut, and <span className="mono">flux_f150w = none</span> lists them. Numbers may be
+                  written in scientific notation (1e12, 2.5e-3). Redshifts, M_UV,
                   β, sizes and positions are stored to 3–4 decimals. Colors use a 1σ upper limit for any band with
                   S/N&lt;1. For full-precision values use the FITS catalogs on the{" "}
                   <a href={`${BASE_PATH}/data/catalogs`} style={{ color: "var(--accent2)" }}>Catalogs</a> page.
@@ -2317,6 +2359,7 @@ export default function SearchPage() {
                   "mag_f277w < 28 and snr_f277w > 5",
                   "dist(goods-n 67798) < 3",
                   "f150w-f277w < 0.5 and za > 6",
+                  "sel_no_dchi2 = 1 and selected = 0",
                 ].map(ex => (
                   <button key={ex} onClick={() => setQueryInput(ex)} style={{
                     background: "var(--accent-dim)", color: "var(--accent)",

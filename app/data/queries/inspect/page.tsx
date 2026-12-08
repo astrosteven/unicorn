@@ -18,9 +18,12 @@ import { labelFor } from "@/app/data/_card/objectCard";
 import { savedVersionFor } from "@/lib/catalogVersion";
 import { shortEmail, shortWhen } from "@/lib/labelMatch";
 import { InspectCard } from "@/app/data/inspect/page";
+import { FITSGL_BASE } from "@/app/data/_card/FitsglCutout";
+import { BASE_PATH } from "@/lib/site";
 
 type Row = {
   field: string; id: number; decision: InspectDecision; notes: string;
+  weight: number | null;       // user-defined weight / priority (e.g. for MSA mask prep); shared like notes
   ra: number | null; dec: number | null; za: number | null; mabs: number | null; mstar: number | null;
   m277: number | null; m444: number | null;
   origId: number;              // id as saved (differs from `id` when translated from another release)
@@ -28,19 +31,35 @@ type Row = {
   editedBy: string | null; editedAt: string | null;   // last change to this row (anyone on the query)
   notesBy: string | null; notesAt: string | null;     // last change to the notes
 };
-type SortKey = "field" | "id" | "ra" | "dec" | "za" | "mabs" | "mstar" | "m277" | "m444" | "decision" | "edited";
+type SortKey = "field" | "id" | "ra" | "dec" | "za" | "mabs" | "mstar" | "m277" | "m444" | "decision" | "edited" | "weight";
 const rowKey = (r: { field: string; id: number }) => `${r.field}:${r.id}`;
 type DecRow = {
-  field: string; obj_id: number; decision: InspectDecision; notes: string | null;
+  field: string; obj_id: number; decision: InspectDecision; notes: string | null; weight?: number | null;
   updated_at?: string | null; last_edited_email?: string | null; notes_edited_email?: string | null; notes_updated_at?: string | null;
 };
 const DEC_COLS = "field,obj_id,decision,notes,updated_at,last_edited_email,notes_edited_email,notes_updated_at";
-// Read a query's shared decision rows (falls back to the pre-sharing columns if the SQL isn't run yet).
+const DEC_COLS_W = "field,obj_id,decision,notes,updated_at,last_edited_email,notes_edited_email,notes_updated_at,weight";
+// Whether query_inspections has the `weight` column (supabase/query_weight.sql); learned on first read.
+let weightColumn: boolean | null = null;
+// Read a query's shared decision rows (falls back to older column sets if the SQL isn't run yet).
 async function fetchDecisions(qid: string): Promise<DecRow[]> {
+  if (weightColumn !== false) {
+    const r = await supabase.from("query_inspections").select(DEC_COLS_W).eq("query_id", qid);
+    if (!r.error) { weightColumn = true; return (r.data ?? []) as DecRow[]; }
+    weightColumn = false;
+  }
   const r = await supabase.from("query_inspections").select(DEC_COLS).eq("query_id", qid);
   if (!r.error) return (r.data ?? []) as DecRow[];
   const r2 = await supabase.from("query_inspections").select("field,obj_id,decision,notes,updated_at").eq("query_id", qid);
   return (r2.data ?? []) as DecRow[];
+}
+// "3", "1.5e2" → number; "" → null (clears the weight); anything else → undefined (invalid).
+function parseWeight(s: string): number | null | undefined {
+  const t = s.trim();
+  if (!t) return null;
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)) return undefined;
+  const v = parseFloat(t);
+  return Number.isFinite(v) ? v : undefined;
 }
 // Which stored row holds this queue row's decision? Its current key — unless the field was
 // translated from another release and that key is also one of the ids AS SAVED (then it belongs
@@ -52,7 +71,7 @@ function pickDecision(r: Row, m: Map<string, DecRow>, savedKeys: Set<string>, tr
 }
 function applyDecision(r: Row, d: DecRow | undefined) {
   if (!d) return;
-  r.decision = d.decision; r.notes = d.notes ?? ""; r.decKey = `${d.field}:${d.obj_id}`;
+  r.decision = d.decision; r.notes = d.notes ?? ""; r.weight = d.weight ?? null; r.decKey = `${d.field}:${d.obj_id}`;
   r.editedBy = d.last_edited_email ?? null; r.editedAt = d.updated_at ?? null;
   r.notesBy = d.notes_edited_email ?? null; r.notesAt = d.notes_updated_at ?? null;
 }
@@ -181,7 +200,7 @@ function Inner() {
       const oi = (data as SavedQuery).obj_ids || {};
       const base: Row[] = [];
       for (const [f, ids] of Object.entries(oi)) for (const id of ids as number[])
-        base.push({ field: f, id, decision: "not_inspected", notes: "", ra: null, dec: null, za: null, mabs: null, mstar: null, m277: null, m444: null,
+        base.push({ field: f, id, decision: "not_inspected", notes: "", weight: null, ra: null, dec: null, za: null, mabs: null, mstar: null, m277: null, m444: null,
           origId: id, decKey: null, editedBy: null, editedAt: null, notesBy: null, notesAt: null });
       supabase.from("query_members").select("query_id,user_id,email,added_by_email,created_at").eq("query_id", qid)
         .then(({ data: mem, error: me }) => { if (!cancel && !me) setMembers((mem ?? []) as QueryMember[]); });
@@ -292,13 +311,15 @@ function Inner() {
   // Write one shared row. Only the changed column goes up (so a decision never overwrites someone
   // else's newer notes and vice versa) — except when the row's state still lives under another key
   // (pre-translation id): then both are copied to the current key. The trigger stamps who + when.
-  const saveRow = useCallback(async (row: Row, patch: { decision?: InspectDecision; notes?: string }) => {
+  const saveRow = useCallback(async (row: Row, patch: { decision?: InspectDecision; notes?: string; weight?: number | null }) => {
     if (!qid || !session) return;
     const key = rowKey(row);
     const migrate = row.decKey != null && row.decKey !== key;
     const payload: Record<string, unknown> = { query_id: qid, field: row.field, obj_id: row.id };
     if (patch.decision !== undefined || migrate) payload.decision = patch.decision ?? row.decision;
     if (patch.notes !== undefined || migrate) payload.notes = (patch.notes ?? row.notes) || null;
+    if (weightColumn && (patch.weight !== undefined || (migrate && row.weight != null)))
+      payload.weight = patch.weight !== undefined ? patch.weight : row.weight;
     pendingRef.current.add(key);
     const { data, error } = await supabase.from("query_inspections")
       .upsert(payload, { onConflict: "query_id,field,obj_id" })
@@ -355,7 +376,7 @@ function Inner() {
       if (pendingRef.current.has(rowKey(r)) || notesDraft.current?.key === rowKey(r)) return r;   // mid-edit: keep local
       const d = pickDecision(r, m, savedKeysRef.current, translatedRef.current.has(r.field));
       if (!d) return r;
-      if (d.decision === r.decision && (d.notes ?? "") === r.notes && (d.updated_at ?? null) === r.editedAt) return r;
+      if (d.decision === r.decision && (d.notes ?? "") === r.notes && (d.weight ?? null) === r.weight && (d.updated_at ?? null) === r.editedAt) return r;
       const n = { ...r }; applyDecision(n, d); return n;
     }) ?? rs);
   }, [qid, rows]);
@@ -390,6 +411,39 @@ function Inner() {
     return () => window.removeEventListener("keydown", h);
   }, [decide, nav]);
 
+  // Weight: typed into the decision bar, saved on Enter / blur (not per keystroke).
+  const [weightDraft, setWeightDraft] = useState<string>("");
+  const [weightBad, setWeightBad] = useState(false);
+  const weightFocus = useRef(false);   // don't clobber a weight being typed when a refresh lands
+  const selWeight = rows?.find(x => rowKey(x) === selKey)?.weight ?? null;
+  useEffect(() => {
+    if (weightFocus.current) return;
+    setWeightDraft(selWeight != null ? String(selWeight) : ""); setWeightBad(false);
+  }, [selKey, selWeight]);
+  const commitWeight = useCallback(() => {
+    if (!selKey || !rows) return;
+    const row = rows.find(r => rowKey(r) === selKey);
+    if (!row) return;
+    const w = parseWeight(weightDraft);
+    if (w === undefined) { setWeightBad(true); return; }
+    setWeightBad(false);
+    if (w === row.weight) return;
+    setRows(rs => rs?.map(r => rowKey(r) === selKey ? { ...r, weight: w } : r) ?? rs);
+    void saveRow(row, { weight: w });
+  }, [selKey, rows, weightDraft, saveRow]);
+
+  // Hand the listed sources (honouring the cross-match show-filter) to the color map — the same
+  // localStorage["mapQueue"] contract Search's "view on map" uses (new tab, field with most objects).
+  const mappable = useMemo(() => shown.filter(r => FITSGL_BASE[r.field]), [shown]);
+  function viewOnMap() {
+    if (!mappable.length || !query || query === "notfound") return;
+    const objects = mappable.map(r => ({ field: r.field, id: r.id, ra: r.ra, dec: r.dec }));
+    try {
+      localStorage.setItem("mapQueue", JSON.stringify({ label: `saved query: ${query.name}`, ts: Date.now(), objects }));
+    } catch { /* quota — open the map anyway */ }
+    window.open(`${BASE_PATH}/data/map?queued=1`, "_blank");
+  }
+
   function runXmatch() {
     if (!rows) return;
     const { coords, bad } = parseUploadList(xmText);
@@ -406,10 +460,10 @@ function Inner() {
   function exportCsv() {
     if (!rows || !query || query === "notfound") return;
     const hasXm = !!xm;
-    const lines = ["field,obj_id,ra,dec,za,m277,m444,decision,notes,last_edited_by,last_edited_at,notes_edited_by,notes_edited_at" + (hasXm ? ",in_upload" : "")];
+    const lines = ["field,obj_id,ra,dec,za,m277,m444,decision,weight,notes,last_edited_by,last_edited_at,notes_edited_by,notes_edited_at" + (hasXm ? ",in_upload" : "")];
     for (const r of rows) {
       const inUp = hasXm ? (xm!.matched.has(rowKey(r)) ? ",1" : ",0") : "";
-      lines.push(`${r.field},${r.id},${r.ra ?? ""},${r.dec ?? ""},${r.za ?? ""},${r.m277 ?? ""},${r.m444 ?? ""},${r.decision},"${(r.notes || "").replace(/"/g, '""')}",${r.editedBy ?? ""},${r.editedAt ?? ""},${r.notesBy ?? ""},${r.notesAt ?? ""}${inUp}`);
+      lines.push(`${r.field},${r.id},${r.ra ?? ""},${r.dec ?? ""},${r.za ?? ""},${r.m277 ?? ""},${r.m444 ?? ""},${r.decision},${r.weight ?? ""},"${(r.notes || "").replace(/"/g, '""')}",${r.editedBy ?? ""},${r.editedAt ?? ""},${r.notesBy ?? ""},${r.notesAt ?? ""}${inUp}`);
     }
     const blob = new Blob([lines.join("\n")], { type: "text/csv" });
     const a = document.createElement("a");
@@ -445,6 +499,10 @@ function Inner() {
           {prog && <>  ·  inspected {prog.total}/{rows!.length}  (<span style={{ color: "var(--green)" }}>{prog.keep}k</span>/<span style={{ color: "var(--amber)" }}>{prog.undecided}u</span>/<span style={{ color: "var(--red)" }}>{prog.remove}r</span>)</>}
           {"  ·  "}
           <button onClick={exportCsv} className="mono" style={{ background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontSize: "0.72rem", padding: 0 }}>↓ export CSV</button>
+          {"  ·  "}
+          <button onClick={viewOnMap} disabled={!mappable.length} className="mono"
+            title={mappable.length ? `Open the ${mappable.length.toLocaleString()} listed source${mappable.length === 1 ? "" : "s"} on the color map (new tab)${xm && xmFilter !== "all" ? " — honours the cross-match filter" : ""}` : "No listed sources are on a field with a map"}
+            style={{ background: "none", border: "none", color: mappable.length ? "var(--accent)" : "var(--text-dim)", cursor: mappable.length ? "pointer" : "default", fontSize: "0.72rem", padding: 0 }}>◎ view on map</button>
         </span>
         {xlateNote && (
           <div className="mono" style={{ fontSize: "0.7rem", color: "var(--amber)", marginTop: "4px" }}>
@@ -518,7 +576,7 @@ function Inner() {
             <thead style={{ position: "sticky", top: 0, background: "var(--bg)", zIndex: 1 }}>
               <tr>
                 {xm && <th title="in upload list" style={{ padding: "7px 5px", textAlign: "center", color: "var(--text-muted)", borderBottom: "1px solid var(--border)", whiteSpace: "nowrap" }}>⊕</th>}
-                {([["", "decision"], ["field", "field"], ["ID", "id"], ["RA", "ra"], ["Dec", "dec"], ["z_a", "za"], ["M_UV", "mabs"], ["m277", "m277"], ["m444", "m444"], ["M*", "mstar"], ["edited", "edited"]] as [string, SortKey][]).map(([label, key]) => (
+                {([["", "decision"], ["field", "field"], ["ID", "id"], ["RA", "ra"], ["Dec", "dec"], ["z_a", "za"], ["M_UV", "mabs"], ["m277", "m277"], ["m444", "m444"], ["M*", "mstar"], ["wt", "weight"], ["edited", "edited"]] as [string, SortKey][]).map(([label, key]) => (
                   <th key={key} onClick={() => toggleSort(key)}
                     style={{ padding: "7px 7px", textAlign: key === "decision" ? "center" : key === "field" ? "left" : "right", color: sortKey === key ? "var(--accent)" : "var(--text-muted)", cursor: "pointer", borderBottom: "1px solid var(--border)", whiteSpace: "nowrap", userSelect: "none" }}>
                     {label}{sortKey === key ? (sortDir === 1 ? " ▲" : " ▼") : ""}
@@ -527,9 +585,9 @@ function Inner() {
               </tr>
             </thead>
             <tbody>
-              {rows == null && <tr><td colSpan={11 + (xm ? 1 : 0)} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-dim)" }}>loading…</td></tr>}
-              {rows && view.length === 0 && <tr><td colSpan={11 + (xm ? 1 : 0)} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-muted)" }}>No sources in this saved query.</td></tr>}
-              {rows && view.length > 0 && shown.length === 0 && <tr><td colSpan={11 + (xm ? 1 : 0)} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-muted)" }}>No sources {xmFilter === "in" ? "matched in the upload list" : "outside the upload list"}.</td></tr>}
+              {rows == null && <tr><td colSpan={12 + (xm ? 1 : 0)} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-dim)" }}>loading…</td></tr>}
+              {rows && view.length === 0 && <tr><td colSpan={12 + (xm ? 1 : 0)} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-muted)" }}>No sources in this saved query.</td></tr>}
+              {rows && view.length > 0 && shown.length === 0 && <tr><td colSpan={12 + (xm ? 1 : 0)} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-muted)" }}>No sources {xmFilter === "in" ? "matched in the upload list" : "outside the upload list"}.</td></tr>}
               {shown.map(r => {
                 const active = rowKey(r) === selKey;
                 return (
@@ -552,6 +610,7 @@ function Inner() {
                     <td style={{ padding: "5px 7px", textAlign: "right", color: "var(--text-muted)" }}>{fmt(r.m277)}</td>
                     <td style={{ padding: "5px 7px", textAlign: "right", color: "var(--text-muted)" }}>{fmt(r.m444)}</td>
                     <td style={{ padding: "5px 7px", textAlign: "right", color: "var(--text-muted)" }}>{fmt(r.mstar)}</td>
+                    <td style={{ padding: "5px 7px", textAlign: "right", color: r.weight != null ? "var(--accent2)" : "var(--text-dim)" }}>{r.weight != null ? String(r.weight) : ""}</td>
                     <td title={r.editedAt ? `last change by ${r.editedBy ?? "?"} at ${new Date(r.editedAt).toLocaleString()}` : undefined}
                       style={{ padding: "5px 7px", textAlign: "right", color: "var(--text-dim)", whiteSpace: "nowrap", fontSize: "0.66rem" }}>
                       {r.editedAt ? `${shortEmail(r.editedBy)} · ${shortWhen(r.editedAt)}` : ""}
@@ -575,6 +634,14 @@ function Inner() {
                     {d.label} <span style={{ opacity: 0.6 }}>{d.hot}</span>
                   </button>
                 ))}
+                <label className="mono" title={weightColumn === false ? "weights need supabase/query_weight.sql to be run" : "user-defined weight, e.g. MSA priority — Enter or click away to save; empty clears it"}
+                  style={{ fontSize: "0.74rem", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "5px", marginLeft: "4px" }}>
+                  weight
+                  <input value={weightDraft} onChange={e => { setWeightDraft(e.target.value); setWeightBad(false); }}
+                    onFocus={() => { weightFocus.current = true; }} onBlur={() => { weightFocus.current = false; commitWeight(); }} onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                    disabled={weightColumn === false} inputMode="decimal" placeholder="—"
+                    style={{ width: "62px", background: "var(--bg)", color: "var(--text)", border: `1px solid ${weightBad ? "var(--red)" : "var(--border-bright)"}`, borderRadius: "4px", padding: "4px 6px", fontFamily: "inherit", fontSize: "0.74rem" }} />
+                </label>
                 {sel.editedAt && (
                   <span className="mono" title={new Date(sel.editedAt).toLocaleString()} style={{ fontSize: "0.68rem", color: "var(--text-dim)" }}>
                     last change: {sel.editedBy ?? "?"} · {shortWhen(sel.editedAt)}

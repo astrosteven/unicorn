@@ -26,6 +26,8 @@ const FIELD_ACCENTS = [
 
 // "What's New" — prepend an entry (newest first) when a user-facing feature ships.
 const UPDATES: { date: string; title: string; body: string }[] = [
+  { date: "Dec 2026", title: "Query selection criteria; saved-query map & weights",
+    body: "Search can now query the selection bookkeeping: detflag / pixflag / zflag, zfail_<criterion>, nzfail, and sel_no_<criterion> (would the source be selected with that one criterion dropped? e.g. sel_no_dchi2 = 1 and selected = 0). fluxerr_<filter> is queryable, bands with no coverage read as missing, and numbers can use scientific notation. Saved queries gain a \"view on map\" button and a shared per-object weight column (e.g. for MSA mask prep), included in the CSV export." },
   { date: "Dec 2026", title: "Share saved queries",
     body: "Share a saved query with collaborators by their account email (My Queries → share). Everyone on it sees it under \"Shared with me\" and edits the same Keep / Undecided / Remove decisions and per-object notes; each row shows who changed it last and when. Shared decisions still never change the catalog." },
   { date: "Dec 2026", title: "v1.0 catalogs",
