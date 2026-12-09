@@ -8,20 +8,26 @@ import Link from "next/link";
 import Image from "next/image";
 import { BASE_PATH, IS_ROMAN } from "@/lib/site";
 import { supabase } from "@/lib/supabase";
-import { useProfile } from "@/lib/roles";
+import { useProfile, routeAllowed, type Role } from "@/lib/roles";
 import { canJwst, canRoman } from "@/lib/access";
 import SideSwitch, { ROMAN_PURPLE } from "@/app/SideSwitch";
 
-const NAV: { href: string; label: string }[] = [
+// Same tiers as the JWST nav: Search / My Queries for approved users, Inspect for key + admin.
+const NAV: { href: string; label: string; key?: boolean }[] = [
   { href: "/roman", label: "Overview" },
   { href: "/roman/search", label: "Search" },
+  { href: "/roman/queries", label: "My Queries" },
+  { href: "/roman/inspect", label: "Inspect", key: true },
 ];
+// /roman/<x> has the same role tier as /data/<x> (lib/roles.ts routeAllowed).
+const tierOk = (path: string, role: Role | null) => routeAllowed(path.replace(/^\/roman(?=\/|$)/, "/data"), role);
 
 export default function RomanLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { session, role, access, loading } = useProfile();
   const ok = canRoman(access, role);
+  const tier = tierOk(pathname, role);
 
   // Reached by a client-side navigation from the JWST side (e.g. browser back/forward)? Field lists
   // are fixed per page load, so reload to get the Roman ones.
@@ -62,7 +68,7 @@ export default function RomanLayout({ children }: { children: React.ReactNode })
           </Link>
           {ok && (
             <div className="navseg">
-              {NAV.map(l => (
+              {NAV.filter(l => tierOk(l.href, role)).map(l => (
                 <Link key={l.href} href={l.href} className={isActive(l.href) ? "navlink active" : "navlink"}>{l.label}</Link>
               ))}
             </div>
@@ -77,7 +83,17 @@ export default function RomanLayout({ children }: { children: React.ReactNode })
       </nav>
 
       <div style={{ flex: 1 }}>
-        {ok ? children : (
+        {ok && tier ? children : ok ? (
+          <main style={{ maxWidth: "560px", margin: "0 auto", padding: "5rem 2rem", textAlign: "center" }}>
+            <div className="card-bright" style={{ padding: "2.5rem 2rem" }}>
+              <h1 className="page-title" style={{ fontSize: "1.4rem", color: "var(--text)", marginBottom: "0.75rem" }}>This needs key access</h1>
+              <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", lineHeight: 1.6, marginBottom: "1.5rem" }}>
+                <span className="mono" style={{ color: "var(--text-dim)" }}>{pathname}</span> is limited to key collaborators.
+              </p>
+              <Link href="/roman" className="signout" style={{ textDecoration: "none" }}>← Roman overview</Link>
+            </div>
+          </main>
+        ) : (
           <main style={{ maxWidth: "560px", margin: "0 auto", padding: "5rem 2rem", textAlign: "center" }}>
             <div className="card-bright" style={{ padding: "2.5rem 2rem" }}>
               <div style={{ fontSize: "2rem", marginBottom: "0.75rem" }} aria-hidden>🔑</div>

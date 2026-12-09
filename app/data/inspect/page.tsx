@@ -22,6 +22,7 @@ import { precacheStamp } from "@/lib/fitsglStamp";
 import { LiveStampMontage } from "@/app/data/inspect/LiveStampMontage";
 
 // On-the-fly WebGL color cutout (client-only), same as the card uses.
+import { FITSGL_BASE } from "@/app/data/_card/FitsglCutout";
 const FitsglCutout = dynamic(() => import("@/app/data/_card/FitsglCutout").then(m => m.FitsglCutout), { ssr: false });
 // Inspection color cutout: 1.5" on a side, stretched hard (bring up faint flux) so it
 // works as a quick "is this real?" check. Tunable.
@@ -668,13 +669,14 @@ export function InspectCard({ src }: { src: SourceResult }) {
         </span>
         <span style={{ display: "inline-flex", alignItems: "center", gap: "10px" }}>
           <span style={{ color: "var(--text-muted)" }}>{ra != null ? Number(ra).toFixed(5) : "—"}, {dec != null ? Number(dec).toFixed(5) : "—"}</span>
-          {/* Open the full fitsgl map, zoomed to a 5" region around this source, in a new tab. */}
-          <a
+          {/* Open the full fitsgl map, zoomed to a 5" region around this source, in a new tab
+              (only for fields that have a map — none on the Roman side yet). */}
+          {FITSGL_BASE[src.field ?? ""] && <a
             href={`/unicorn/data/map?field=${encodeURIComponent(src.field ?? "")}&id=${src.row["ID"]}&fov=5`}
             target="_blank" rel="noopener"
             style={{ color: "var(--accent)", textDecoration: "none", whiteSpace: "nowrap" }}
             title="Open the full fitsgl map here (5″ view) in a new tab"
-          >map ↗</a>
+          >map ↗</a>}
         </span>
       </div>
       {fails.length > 0 && (

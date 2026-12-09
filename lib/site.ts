@@ -17,3 +17,8 @@ export const SITE_FIELDS: Set<string> | null = IS_SPAM ? new Set(["CEERS"]) : nu
 export const SIDE: "jwst" | "roman" =
   !IS_SPAM && typeof window !== "undefined" && window.location.pathname.startsWith(`${BASE_PATH}/roman`) ? "roman" : "jwst";
 export const IS_ROMAN = SIDE === "roman";
+/** A site route on THIS side: "/data/x" stays on JWST, becomes "/roman/x" on the Roman side.
+ *  Use for links between the pages both sides share (Search, My Queries, Inspect). */
+export function sidePath(p: string): string {
+  return IS_ROMAN ? p.replace(/^\/data(?=\/|\?|$)/, "/roman") : p;
+}

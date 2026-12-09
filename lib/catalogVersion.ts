@@ -8,6 +8,12 @@ export const CATALOG_VERSIONS = ["1.0", "0.99"];
 export const DEFAULT_CATALOG_VERSION = "1.0";
 export const V10_FIELDS = new Set<string>(["GOODS-N", "NGDEEP", "CEERS", "EGS", "PRIMER-UDS", "A2744", "GOODS-S", "PRIMER-COSMOS", "COSMOS"]);
 const VERSION_KEY = "unicorn_catalog_version";
+// Roman fields have their own fixed release (no v1.0/v0.99 menu) — field name → version.
+export const ROMAN_FIELD_VERSIONS: Record<string, string> = { NEP: "0.1" };
+/** Does a saved query (its `fields` list) belong to the Roman side? */
+export function isRomanQuery(fields: string[] | null | undefined): boolean {
+  return (fields ?? []).some(f => f in ROMAN_FIELD_VERSIONS);
+}
 
 export function activeCatalogVersion(): string {
   if (typeof window === "undefined") return DEFAULT_CATALOG_VERSION;
@@ -33,6 +39,7 @@ export function setCatalogVersion(v: string) {
 const _ACTIVE_VERSION = activeCatalogVersion();
 /** The release a field serves under the viewer's choice (v0.99 if it has no v1.0 yet). */
 export function fieldReleaseVersion(field: string): string {
+  if (field in ROMAN_FIELD_VERSIONS) return ROMAN_FIELD_VERSIONS[field];
   return _ACTIVE_VERSION === "1.0" && V10_FIELDS.has(field) ? "1.0" : "0.99";
 }
 

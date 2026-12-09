@@ -1,5 +1,5 @@
 "use client";
-import { BASE_PATH, IS_SPAM, IS_ROMAN } from "@/lib/site";
+import { BASE_PATH, IS_SPAM, IS_ROMAN, sidePath } from "@/lib/site";
 import { encodeSavedVersion } from "@/lib/catalogVersion";
 import VersionMenu from "@/app/data/VersionMenu";
 import { useState, useRef, useEffect, Fragment, type ComponentType } from "react";
@@ -1284,7 +1284,7 @@ export default function SearchPage() {
     }));
     if (!objs.length) return;
     try { localStorage.setItem("inspectQueue", JSON.stringify({ label: queryInput, ts: Date.now(), objects: objs })); } catch { /* quota */ }
-    window.open(`${BASE_PATH}/data/inspect`, "_blank");
+    window.open(`${BASE_PATH}${sidePath("/data/inspect")}`, "_blank");
   }
 
   // Save the current query to the signed-in user's PRIVATE list (public.saved_queries) for later
@@ -2487,9 +2487,9 @@ export default function SearchPage() {
               style={{ background: "var(--accent-dim)", color: "var(--accent)", border: "1px solid rgba(196,144,216,0.3)", borderRadius: "5px", padding: "7px 14px", fontSize: "0.75rem", cursor: zipping ? "wait" : "pointer" }}>
               {zipping ? `${zipping}…` : `↓ download result cards — 1 image / object (${queryTotal.toLocaleString()})`}
             </button>
-            {/* Login-only handoffs (visual inspector, saved queries) — not on the public SPAM site, and
-                not yet on the Roman side (those pages are JWST-only for now). */}
-            {!IS_SPAM && !IS_ROMAN && <>
+            {/* Login-only handoffs (visual inspector, saved queries) — not on the public SPAM site. On the
+                Roman side they open the Roman inspector / My Queries (sidePath). */}
+            {!IS_SPAM && <>
             <button onClick={sendToInspector} className="mono"
               title="Open these matched objects in the visual inspector"
               style={{ marginLeft: "8px", background: "var(--accent-dim)", color: "var(--accent2)", border: "1px solid rgba(239,159,205,0.3)", borderRadius: "5px", padding: "7px 14px", fontSize: "0.75rem", cursor: "pointer" }}>

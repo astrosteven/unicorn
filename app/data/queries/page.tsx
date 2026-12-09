@@ -11,6 +11,8 @@ import Link from "next/link";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, type SavedQuery, type QueryMember } from "@/lib/supabase";
 import { downloadQueryTable } from "./queryTable";
+import { IS_ROMAN, sidePath } from "@/lib/site";
+import { isRomanQuery } from "@/lib/catalogVersion";
 
 type Prog = { keep: number; remove: number; undecided: number; total: number };
 type Row = SavedQuery & { id: string; created_at: string; _prog?: Prog; _members?: QueryMember[]; _sharedBy?: string | null };
@@ -21,8 +23,10 @@ const EMPTY: Prog = { keep: 0, remove: 0, undecided: 0, total: 0 };
 // map, stored as "[mode]") have no runnable expression → just open Search.
 const searchHref = (q: { where_expr?: string | null }) =>
   q.where_expr && !q.where_expr.startsWith("[")
-    ? `/data/search?q=${encodeURIComponent(q.where_expr)}`
-    : "/data/search";
+    ? sidePath(`/data/search?q=${encodeURIComponent(q.where_expr)}`)
+    : sidePath("/data/search");
+// Each side lists only its own queries: Roman queries (any Roman field) on /roman/queries, the rest here.
+const onThisSide = (q: { fields?: string[] | null }) => isRomanQuery(q.fields) === IS_ROMAN;
 
 export default function MyQueriesPage() {
   const [session, setSession] = useState<Session | null>(null);
@@ -47,7 +51,7 @@ export default function MyQueriesPage() {
       .eq("user_id", me)
       .order("created_at", { ascending: false });
     if (error) { setErr(error.message); setRows([]); return; }
-    const own = (data ?? []) as Row[];
+    const own = ((data ?? []) as Row[]).filter(onThisSide);
     setRows(own);     // show the query cards immediately; sharing + progress fill in a beat later
 
     // Memberships visible to me: my own (queries shared WITH me) + the members of my queries.
@@ -65,7 +69,7 @@ export default function MyQueriesPage() {
         .in("id", mine.map(m => m.query_id))
         .order("created_at", { ascending: false });
       const by = new Map(mine.map(m => [m.query_id, m.added_by_email ?? null]));
-      sh = ((sq.data ?? []) as Row[]).map(q => ({ ...q, _sharedBy: by.get(q.id) ?? null }));
+      sh = ((sq.data ?? []) as Row[]).filter(onThisSide).map(q => ({ ...q, _sharedBy: by.get(q.id) ?? null }));
     }
 
     // Decision progress for ALL these queries in ONE fetch (was an N+1 — keep it aggregated),
@@ -118,7 +122,7 @@ export default function MyQueriesPage() {
       <div style={{ marginBottom: "1.5rem" }}>
         <h1 className="page-title" style={{ fontSize: "2rem", color: "var(--text)", marginBottom: "8px" }}>My Queries</h1>
         <p style={{ color: "var(--text-muted)", fontSize: "0.92rem", lineHeight: 1.6 }}>
-          Queries you&apos;ve saved from the <Link href="/data/search" className="mono" style={{ color: "var(--accent)" }}>Search</Link> page.
+          {IS_ROMAN ? "Roman queries" : "Queries"} you&apos;ve saved from the <Link href={sidePath("/data/search")} className="mono" style={{ color: "var(--accent)" }}>Search</Link> page.
           Open one to inspect its sources — mark each <b style={{ color: "var(--green)" }}>Keep</b> /{" "}
           <b style={{ color: "var(--amber)" }}>Undecided</b> / <b style={{ color: "var(--red)" }}>Remove</b> and add notes.
           You can <b>share</b> a query with collaborators (by their UNICORN account email): everyone on it edits the same
@@ -131,7 +135,7 @@ export default function MyQueriesPage() {
       {rows && rows.length === 0 && (
         <div className="card" style={{ padding: "1.5rem", borderLeft: "3px solid var(--purple)", background: "rgba(142,107,184,0.05)" }}>
           <p style={{ fontSize: "0.9rem", color: "var(--text-muted)" }}>
-            No saved queries yet. Run a query on the <Link href="/data/search" style={{ color: "var(--accent)" }}>Search</Link> page
+            No saved {IS_ROMAN ? "Roman " : ""}queries yet. Run a query on the <Link href={sidePath("/data/search")} style={{ color: "var(--accent)" }}>Search</Link> page
             and click <span className="mono" style={{ color: "var(--amber)" }}>★ save query</span>.
           </p>
         </div>
@@ -201,7 +205,7 @@ function QueryCard({ q, owner, onRename, onDelete, onLeave, onChanged }: {
           {owner && nMem > 0 && <>  ·  <span style={{ color: "var(--accent2)" }}>shared with {nMem}</span></>}
         </span>
         <span style={{ flex: 1 }} />
-        <Link href={`/data/queries/inspect?id=${q.id}`} className="mono"
+        <Link href={sidePath(`/data/queries/inspect?id=${q.id}`)} className="mono"
           style={{ textDecoration: "none", background: "var(--accent-dim)", color: "var(--accent)", border: "1px solid rgba(196,144,216,0.35)", borderRadius: "5px", padding: "5px 14px", fontSize: "0.76rem" }}>
           inspect →
         </Link>

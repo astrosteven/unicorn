@@ -52,6 +52,8 @@ export const FILTER_WAVES: Record<string, number> = {
   F182M:1.845, F200W:1.989, F210M:2.093, F250M:2.503, F277W:2.758, F300M:2.996,
   F335M:3.365, F356W:3.568, F360M:3.624, F410M:4.082, F430M:4.281, F444W:4.436,
   F460M:4.630, F470N:4.706, F480M:4.815,
+  // Roman WFI (approximate pivot wavelengths; names don't collide with HST/JWST)
+  F062W:0.620, F087W:0.869, F106W:1.060, F129W:1.293, F146W:1.464, F158W:1.577, F184W:1.842, F213W:2.125,
 };
 const ACS_FILTERS  = new Set(["F435W","F475W","F606W","F775W","F814W","F850L"]);
 // Medium/narrow bands render smaller so they don't crowd the broad-band points.
@@ -302,7 +304,7 @@ const ALL_SEARCH_FIELDS: { field: string; dir: string; prefix: string; version: 
   { field: "PRIMER-UDS",    dir: "PRIMER-UDS",    prefix: "primeruds",    version: fieldVersion("PRIMER-UDS"), available: true },
   { field: "COSMOS",        dir: "COSMOS",        prefix: "cosmos",       version: fieldVersion("COSMOS"), available: true },
   // Roman (RUNICORN). Fixed release per field (not the JWST v1.0/v0.99 menu).
-  { field: "NEP",           dir: "NEP",           prefix: "nep",          version: "0.1", available: true, side: "roman" },
+  { field: "NEP",           dir: "NEP",           prefix: "nep",          version: fieldVersion("NEP"), available: true, side: "roman" },
 ];
 // The SPAM-mode build serves CEERS only.
 export const SEARCH_FIELDS = ALL_SEARCH_FIELDS.filter(f =>
@@ -1230,10 +1232,12 @@ export function ResultCard({ src }: { src: SourceResult }) {
   const za = pz["ZA"] ?? 0;
   const zl68 = pz["ZL68"] ?? 0;
   const zu68 = pz["ZU68"] ?? 0;
-  const f277 = src.row["FLUX_F277W"] ?? 0;
-  const f444 = src.row["FLUX_F444W"] ?? 0;
-  const rh277 = src.row["RH_F277W"] ?? 0;
-  const rh444 = src.row["RH_F444W"] ?? 0;
+  // Reference bands: F277W/F444W on JWST, F158W/F184W on Roman (REF_BANDS).
+  const MID = REF_BANDS.mid.toUpperCase(), RED = REF_BANDS.red.toUpperCase();
+  const f277 = src.row[`FLUX_${MID}`] ?? 0;
+  const f444 = src.row[`FLUX_${RED}`] ?? 0;
+  const rh277 = src.row[`RH_${MID}`] ?? 0;
+  const rh444 = src.row[`RH_${RED}`] ?? 0;
   const tier = src.row["DEPTHTIER"] ?? 0;
 
   // Normalize P(z) (fiducial + low-z) to unit integral for display
@@ -1428,8 +1432,8 @@ export function ResultCard({ src }: { src: SourceResult }) {
             ["z_a",    za.toFixed(3)],
             ["68% CI", `${zl68.toFixed(2)}–${zu68.toFixed(2)}`],
             ["Δχ²",   src.dchi2 != null ? src.dchi2.toFixed(1) : "—"],
-            ["m₂₇₇",  flux2mag(f277)],
-            ["m₄₄₄",  flux2mag(f444)],
+            [IS_ROMAN ? "m₁₅₈" : "m₂₇₇",  flux2mag(f277)],
+            [IS_ROMAN ? "m₁₈₄" : "m₄₄₄",  flux2mag(f444)],
             ["M_UV",   src.mabs != null ? src.mabs.toFixed(2) : "—"],
             ["β",      src.beta != null ? src.beta.toFixed(2) : "—"],
             // Dense-Basis physical properties (log10; z_DB = DB photo-z vs fiducial z_a)
@@ -1437,8 +1441,8 @@ export function ResultCard({ src }: { src: SourceResult }) {
             ["log SFR₁₀",  src.db?.sfr10  != null ? Number(src.db?.sfr10).toFixed(2)  : "—"],
             ["log SFR₁₀₀", src.db?.sfr100 != null ? Number(src.db?.sfr100).toFixed(2) : "—"],
             ["z_DB",       src.db?.z      != null ? Number(src.db?.z).toFixed(2)      : "—"],
-            ["rh,277", rh277 > 0 ? `${rh277.toFixed(2)}px` : "—"],
-            ["rh,444", rh444 > 0 ? `${rh444.toFixed(2)}px` : "—"],
+            [IS_ROMAN ? "rh,158" : "rh,277", rh277 > 0 ? `${rh277.toFixed(2)}px` : "—"],
+            [IS_ROMAN ? "rh,184" : "rh,444", rh444 > 0 ? `${rh444.toFixed(2)}px` : "—"],
           ].map(([label, val]) => (
             <div key={label}>
               <div className="mono" style={{ fontSize: "0.6rem", color: "var(--text-dim)", letterSpacing: "0.04em", marginBottom: "2px" }}>{label}</div>

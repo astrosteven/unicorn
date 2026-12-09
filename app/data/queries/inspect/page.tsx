@@ -20,7 +20,7 @@ import { shortEmail, shortWhen } from "@/lib/labelMatch";
 import { InspectCard, INSPECT_STAMP_BANDS } from "@/app/data/inspect/page";
 import { precacheStamp } from "@/lib/fitsglStamp";
 import { FITSGL_BASE } from "@/app/data/_card/FitsglCutout";
-import { BASE_PATH } from "@/lib/site";
+import { BASE_PATH, sidePath } from "@/lib/site";
 
 type Row = {
   field: string; id: number; decision: InspectDecision; notes: string;
@@ -546,7 +546,7 @@ function Inner() {
 
   if (checking) return <Centered>Checking session…</Centered>;
   if (!session) return <Centered>Please sign in to inspect your saved queries.</Centered>;
-  if (!qid || query === "notfound") return <Centered>Query not found. <Link href="/data/queries" style={{ color: "var(--accent)" }}>← My Queries</Link></Centered>;
+  if (!qid || query === "notfound") return <Centered>Query not found. <Link href={sidePath("/data/queries")} style={{ color: "var(--accent)" }}>← My Queries</Link></Centered>;
 
   const myId = session.user.id;
   const isOwner = query != null && query.user_id === myId;
@@ -560,10 +560,10 @@ function Inner() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "10px", marginBottom: "4px" }}>
         <h1 className="page-title" style={{ fontSize: "1.5rem", color: "var(--text)" }}>{query?.name ?? "…"}</h1>
         <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-dim)" }}>
-          <Link href="/data/queries" style={{ color: "var(--accent)", textDecoration: "none" }}>← My Queries</Link>
+          <Link href={sidePath("/data/queries")} style={{ color: "var(--accent)", textDecoration: "none" }}>← My Queries</Link>
           {query && !isOwner && <>  ·  <span style={{ color: "var(--accent2)" }}>shared by {sharedBy ?? "the owner"}</span></>}
           {query && query.where_expr && !query.where_expr.startsWith("[") && (
-            <>  ·  <Link href={`/data/search?q=${encodeURIComponent(query.where_expr)}`} title="Open this query in Search to edit or re-run it"
+            <>  ·  <Link href={sidePath(`/data/search?q=${encodeURIComponent(query.where_expr)}`)} title="Open this query in Search to edit or re-run it"
               style={{ color: "var(--accent)", textDecoration: "none" }}>↻ open in Search</Link></>
           )}
           {query && <>  ·  saved on v{query.catalog_version} · {(query.n_results ?? 0).toLocaleString()} sources</>}
