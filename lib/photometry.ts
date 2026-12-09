@@ -134,6 +134,7 @@ export interface StampResult {
   size: number;          // 2*half+1 (each cell is size×size)
   bands: StampBand[];
   errors?: { band: string; error: string }[];   // bands the Worker couldn't read (surfaced, not silently dropped)
+  arcsec?: number;       // cutout width on the sky, when known (fitsgl path: size × pixel scale)
 }
 
 // Each band costs the Worker ~3 subrequests (SCI header + SCI window + ERR window). Cloudflare

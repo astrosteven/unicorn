@@ -12,7 +12,7 @@
 // field/band, decode error, empty) throws/returns partial so the caller can fall back to the Worker.
 import { fetchStamp, type StampResult, type StampBand } from "./photometry";
 import { FITSGL_BASE } from "@/app/data/_card/FitsglCutout";
-import { resolveFitsglBase } from "./fitsglSource";
+import { loadFitsglWithFallback } from "./fitsglSource";
 
 // Empirical cutout MAD ≈ 0.42× the formal per-pixel ERR (drizzle-correlated noise), so ×2.38 makes
 // the fitsgl noise scale match the Worker's ERR-based one — same default stretch, same look.
@@ -70,7 +70,12 @@ export async function fetchFitsglStamp(
 ): Promise<StampResult> {
   const corralBase = FITSGL_BASE[field];
   if (!corralBase) throw new Error(`no fitsgl tiles for ${field}`);
-  const base = await resolveFitsglBase(corralBase);   // R2 first, Corral fallback
+  const { config, base } = await loadFitsglWithFallback(corralBase);   // R2 first, Corral fallback
+  // Only the bands this field actually has: a band the field lacks (a JWST band on a Roman card,
+  // F070W on CEERS…) is not "unavailable", just not part of this field. What remains in `errors`
+  // is a real gap — no coverage at this position (e.g. NEP F106W's top strip) or a fetch failure.
+  const have = new Set(config.dataset.bands.map(b => b.name.toLowerCase()));
+  bands = bands.filter(b => have.has(b.toLowerCase()));
   // Dynamic import: the decode path is pure JS (no WebGL/window) but keep it out of SSR + the
   // initial bundle — only load @fitsgl/core when a stamp is actually requested.
   const core = await import("@fitsgl/core");
@@ -80,6 +85,7 @@ export async function fetchFitsglStamp(
   const out: StampBand[] = [];
   const errors: { band: string; error: string }[] = [];
   let done = 0;
+  let cutArcsec: number | undefined;   // cutout width on the sky (pixel scale × size)
 
   await Promise.all(
     bands.map(async (band) => {
@@ -128,6 +134,7 @@ export async function fetchFitsglStamp(
         //    exact orientation of the fitsgl colour image. output pixel → sky → mosaic pixel → sample.
         const cut = new Float32Array(size * size).fill(NaN);
         const psArcsec = lvl.pixel_scale_arcsec || 0.03;
+        cutArcsec ??= size * psArcsec;
         const cosd = Math.cos((dec * Math.PI) / 180) || 1e-6;
         let anyPix = false;
         for (let oj = 0; oj < size; oj++) {
@@ -140,7 +147,7 @@ export async function fetchFitsglStamp(
             if (Number.isFinite(v)) anyPix = true;
           }
         }
-        if (!anyPix) { errors.push({ band, error: "off-tile / all-NaN" }); }
+        if (!anyPix) { errors.push({ band, error: "no coverage at this position" }); }
         else out.push({ band, w: size, h: size, noise: madNoise(cut), pixels: cut });
       } catch (e) {
         errors.push({ band, error: e instanceof Error ? e.message : String(e) });
@@ -151,7 +158,7 @@ export async function fetchFitsglStamp(
   );
 
   out.sort((a, b) => bands.indexOf(a.band) - bands.indexOf(b.band));
-  return { size, bands: out, errors };
+  return { size, bands: out, errors, arcsec: cutArcsec };
 }
 
 // Warm the stamp cache for one source so a later open renders instantly. Mirrors LiveStampMontage's

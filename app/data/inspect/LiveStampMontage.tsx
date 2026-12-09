@@ -86,7 +86,7 @@ export function LiveStampMontage({
     <div style={{ width: "100%", marginTop: "1rem" }}>
       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "6px" }}>
         <div style={{ fontSize: "0.7rem", color: "var(--text-dim)", fontFamily: "'Space Mono', monospace" }}>
-          CUTOUTS <span style={{ color: "var(--text-dim)" }}>(SCI · sky-subtracted · dark = flux · each ≈1.5″×1.5″)</span>
+          CUTOUTS <span style={{ color: "var(--text-dim)" }}>(SCI · sky-subtracted · dark = flux · each ≈{(stamp?.arcsec ?? 1.5).toFixed(1)}″×{(stamp?.arcsec ?? 1.5).toFixed(1)}″)</span>
         </div>
         <label className="mono" style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.68rem", color: "var(--text-muted)", marginLeft: "auto" }}>
           stretch
@@ -125,6 +125,7 @@ export function LiveStampMontage({
               <div className="mono" style={{ fontSize: "0.64rem", color: "var(--amber)", marginTop: "8px" }}
                 title={stamp.errors.map(e => `${e.band}: ${e.error}`).join("\n")}>
                 {stamp.errors.length} band{stamp.errors.length === 1 ? "" : "s"} unavailable: {stamp.errors.map(e => e.band).join(", ")}
+                {stamp.errors.every(e => e.error === "no coverage at this position") && " (no image coverage at this position)"}
               </div>
             )}
           </>
