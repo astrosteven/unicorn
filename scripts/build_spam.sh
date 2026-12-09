@@ -28,7 +28,7 @@ cd "$ROOT"
 echo "── SPAM mode: stripping UNICORN-only routes, data and assets ──"
 # Routes SPAM does not have (login + every login-only tool, the UNICORN overview/fields/guide).
 # (app/data/inspect/LiveStampMontage.tsx stays: the object card uses it; only the route goes.)
-rm -rf app/login app/data/queries app/data/review app/data/admin app/data/fields app/data/readme
+rm -rf app/roman app/login app/data/queries app/data/review app/data/admin app/data/fields app/data/readme
 rm -f  app/data/inspect/page.tsx app/data/page.tsx
 # Search indexes: CEERS only (plus the shared name labels, filtered to CEERS in code).
 find public/searchindex -type f ! -name 'ceers_*' ! -name 'labels.json' -delete

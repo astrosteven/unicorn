@@ -11,6 +11,7 @@
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import { DEFAULT_ACCESS } from "@/lib/access";
 
 export type Role = "pending" | "general" | "key" | "admin";
 
@@ -56,9 +57,23 @@ export function routeAllowed(pathname: string, role: Role | null): boolean {
 // Subscribes to Supabase auth and resolves the caller's role from public.profiles.
 // On any error or missing row for a logged-in user we default to "pending" — never a
 // higher tier (fail-closed), and never lock the user out of the login flow itself.
-export function useProfile(): { session: Session | null; role: Role | null; loading: boolean } {
+// Read the caller's role + access keys (lib/access.ts). Falls back to role-only if the access
+// column doesn't exist yet (supabase/access_keys.sql not run) → approved users get DEFAULT_ACCESS.
+async function fetchProfile(uid: string): Promise<{ role: Role; access: string[] } | null> {
+  const r = await supabase.from("profiles").select("role, access").eq("user_id", uid).maybeSingle();
+  if (!r.error) {
+    if (!r.data?.role) return null;
+    return { role: r.data.role as Role, access: (r.data.access as string[] | null) ?? [...DEFAULT_ACCESS] };
+  }
+  const r2 = await supabase.from("profiles").select("role").eq("user_id", uid).maybeSingle();
+  if (r2.error || !r2.data?.role) return null;
+  return { role: r2.data.role as Role, access: [...DEFAULT_ACCESS] };
+}
+
+export function useProfile(): { session: Session | null; role: Role | null; access: string[]; loading: boolean } {
   const [session, setSession] = useState<Session | null>(null);
   const [role, setRole]       = useState<Role | null>(null);
+  const [access, setAccess]   = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -67,13 +82,12 @@ export function useProfile(): { session: Session | null; role: Role | null; load
     async function resolve(s: Session | null) {
       if (!alive) return;
       setSession(s);
-      if (!s) { setRole(null); setLoading(false); return; }
-      // Logged in — look up the profile row. Default to "pending" on error/absence.
-      const { data, error } = await supabase
-        .from("profiles").select("role").eq("user_id", s.user.id).maybeSingle();
+      if (!s) { setRole(null); setAccess([]); setLoading(false); return; }
+      // Logged in — look up the profile row. Default to "pending" (no keys) on error/absence.
+      const p = await fetchProfile(s.user.id);
       if (!alive) return;
-      const r = (!error && data?.role) ? (data.role as Role) : "pending";
-      setRole(r);
+      setRole(p?.role ?? "pending");
+      setAccess(p?.access ?? []);
       setLoading(false);
     }
 
@@ -94,12 +108,11 @@ export function useProfile(): { session: Session | null; role: Role | null; load
   useEffect(() => {
     if (!session || role !== "pending") return;
     const iv = setInterval(async () => {
-      const { data } = await supabase
-        .from("profiles").select("role").eq("user_id", session.user.id).maybeSingle();
-      if (data?.role && data.role !== "pending") setRole(data.role as Role);
+      const p = await fetchProfile(session.user.id);
+      if (p && p.role !== "pending") { setAccess(p.access); setRole(p.role); }
     }, 20000);
     return () => clearInterval(iv);
   }, [session, role]);
 
-  return { session, role, loading };
+  return { session, role, access, loading };
 }

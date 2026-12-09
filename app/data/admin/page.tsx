@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useProfile, type Role } from "@/lib/roles";
+import { ACCESS_KEYS, DEFAULT_ACCESS } from "@/lib/access";
 
 type Profile = {
   user_id: string;
@@ -14,6 +15,7 @@ type Profile = {
   role: Role;
   justification: string | null;
   created_at: string;
+  access?: string[] | null;     // access keys (supabase/access_keys.sql); merged in by load()
   // Activity fields — present only when the admin_user_activity RPC is installed (supabase/usage.sql).
   last_sign_in_at?: string | null;
   n_events?: number | null;
@@ -31,6 +33,7 @@ export default function AdminPage() {
   const [busy, setBusy] = useState<string | null>(null); // user_id currently updating
 
   const [hasActivity, setHasActivity] = useState(false);
+  const [hasAccessCol, setHasAccessCol] = useState(true);   // false until access_keys.sql is run
   // Per-day site activity (visits / searches / active users), from admin_daily_activity RPC.
   type DailyRow = { day: string; n_visits: number; n_searches: number; n_downloads: number; n_active_users: number };
   const [daily, setDaily] = useState<DailyRow[] | null>(null);
@@ -59,6 +62,14 @@ export default function AdminPage() {
       if (ra !== rb) return ra - rb;
       return (b.created_at ?? "").localeCompare(a.created_at ?? "");
     });
+    // Access keys: read separately (the activity RPC doesn't return them) and merge by user_id.
+    const ac = await supabase.from("profiles").select("user_id, access");
+    if (ac.error) setHasAccessCol(false);
+    else {
+      setHasAccessCol(true);
+      const by = new Map((ac.data as { user_id: string; access: string[] | null }[]).map(r => [r.user_id, r.access]));
+      for (const r of sorted) r.access = by.get(r.user_id) ?? null;
+    }
     setRows(sorted);
 
     // User Queries: everyone's saved queries + a per-query decision count (joined to emails).
@@ -99,6 +110,17 @@ export default function AdminPage() {
       supabase.functions.invoke("notify-approved", { body: { email } }).catch(() => { /* email is best-effort */ });
     }
     load();
+  };
+
+  // Toggle one access key for a user (admin-only set_access RPC replaces the whole list).
+  const toggleKey = async (p: Profile, key: string) => {
+    const cur = p.access ?? [...DEFAULT_ACCESS];
+    const next = cur.includes(key) ? cur.filter(k => k !== key) : [...cur, key];
+    setBusy(p.user_id); setErr("");
+    const { error } = await supabase.rpc("set_access", { target: p.user_id, keys: next });
+    setBusy(null);
+    if (error) { setErr(`Access update failed: ${error.message}`); return; }
+    setRows(rs => rs?.map(r => r.user_id === p.user_id ? { ...r, access: next } : r) ?? rs);
   };
 
   // Reject / delete a request outright — removes the auth user (cascades to the profile), so the
@@ -183,6 +205,7 @@ export default function AdminPage() {
             <tr style={{ textAlign: "left", color: "var(--text-dim)", fontFamily: "'Space Mono', monospace", fontSize: "0.72rem", letterSpacing: "0.08em" }}>
               <th style={th}>EMAIL</th>
               <th style={th}>ROLE</th>
+              <th style={th} title="What this account sees. JWST all = every JWST collection incl. future ones; Legacy = today's fields; Roman = the Roman side.">ACCESS</th>
               <th style={th}>JUSTIFICATION</th>
               <th style={th}>REGISTERED</th>
               {hasActivity && <th style={th}>LAST SIGN-IN</th>}
@@ -195,6 +218,27 @@ export default function AdminPage() {
               <tr key={p.user_id} style={{ borderTop: "1px solid var(--border)" }}>
                 <td style={td}>{p.email ?? <span style={{ color: "var(--text-dim)" }}>—</span>}</td>
                 <td style={td}><RoleBadge role={p.role} /></td>
+                <td style={{ ...td, whiteSpace: "nowrap" }}>
+                  {p.role === "admin"
+                    ? <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-dim)" }}>everything</span>
+                    : !hasAccessCol
+                      ? <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-dim)" }} title="Run supabase/access_keys.sql">—</span>
+                      : <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", maxWidth: 210 }}>
+                          {ACCESS_KEYS.map(k => {
+                            const on = (p.access ?? DEFAULT_ACCESS as string[]).includes(k.key);
+                            const col = k.side === "roman" ? "#9d6bff" : "#f0c040";
+                            return (
+                              <button key={k.key} disabled={busy === p.user_id} title={k.desc}
+                                onClick={() => toggleKey(p, k.key)} aria-pressed={on}
+                                className="mono" style={{
+                                  fontSize: "0.68rem", padding: "2px 7px", borderRadius: 999, cursor: "pointer",
+                                  border: `1px solid ${col}`, background: on ? col : "transparent",
+                                  color: on ? "#140d24" : col, fontWeight: on ? 700 : 400,
+                                }}>{on ? "✓ " : ""}{k.label}</button>
+                            );
+                          })}
+                        </div>}
+                </td>
                 <td style={{ ...td, maxWidth: "320px", color: "var(--text-muted)" }}>
                   {p.justification || <span style={{ color: "var(--text-dim)" }}>—</span>}
                 </td>
@@ -223,7 +267,7 @@ export default function AdminPage() {
               </tr>
             ))}
             {rows != null && rows.length === 0 && (
-              <tr><td colSpan={hasActivity ? 7 : 5} style={{ ...td, textAlign: "center", color: "var(--text-muted)", padding: "2rem" }}>No accounts yet.</td></tr>
+              <tr><td colSpan={hasActivity ? 8 : 6} style={{ ...td, textAlign: "center", color: "var(--text-muted)", padding: "2rem" }}>No accounts yet.</td></tr>
             )}
           </tbody>
         </table>

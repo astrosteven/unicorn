@@ -8,6 +8,8 @@ import { supabase } from "@/lib/supabase";
 import { useProfile, routeAllowed, type Role } from "@/lib/roles";
 import { logUsage } from "@/lib/usage";
 import { OldReleaseNotice } from "./VersionMenu";
+import { canJwst, canRoman } from "@/lib/access";
+import SideSwitch from "@/app/SideSwitch";
 
 // Nav links + the minimum role that may see each. `null` → visible to everyone
 // (including logged-out public viewers). Overview/Fields are always public.
@@ -52,15 +54,20 @@ function SpamDataLayout({ children }: { children: React.ReactNode }) {
 function UnicornDataLayout({ children }: { children: React.ReactNode }) {
   const router   = useRouter();
   const pathname = usePathname();
-  const { session, role, loading } = useProfile();
+  const { session, role, access, loading } = useProfile();
 
-  const allowed = routeAllowed(pathname, role);
+  // Role decides the tier; access keys decide whether this account sees any JWST data at all
+  // (a Roman-only account gets the public pages + a pointer to the Roman side).
+  const jwstOk  = canJwst(access, role);
+  const romanOk = canRoman(access, role);
+  const isPublic = routeAllowed(pathname, null);
+  const allowed = routeAllowed(pathname, role) && (isPublic || jwstOk);
 
   // Nav helpers: a link is active on its exact route (or any sub-route, except the "/data" root),
   // and each segment renders only the links the current role may see.
   const isActive = (href: string) => pathname === href || (href !== "/data" && pathname.startsWith(href));
   const seg = (group: NavGroup, cls: string) => {
-    const links = NAV_LINKS.filter(l => l.group === group && meets(role, l.min));
+    const links = NAV_LINKS.filter(l => l.group === group && meets(role, l.min) && (l.min == null || jwstOk));
     if (!links.length) return null;
     return (
       <div className={cls}>
@@ -70,7 +77,7 @@ function UnicornDataLayout({ children }: { children: React.ReactNode }) {
       </div>
     );
   };
-  const hasKey = NAV_LINKS.some(l => l.group === "key" && meets(role, l.min));
+  const hasKey = jwstOk && NAV_LINKS.some(l => l.group === "key" && meets(role, l.min));
 
   // Log one "visit" per authenticated session load (the data layout mounts once per full page
   // load; client-side nav between tabs doesn't remount it) → the admin daily-activity rollup
@@ -132,6 +139,7 @@ function UnicornDataLayout({ children }: { children: React.ReactNode }) {
         </div>
         {/* Admin lives with the account controls (top-right), out of the science-tab flow. */}
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          {romanOk && <SideSwitch side="jwst" />}
           {meets(role, "admin") && (
             <Link href="/data/admin" className={isActive("/data/admin") ? "navlink active" : "navlink"}
               style={{ fontSize: "0.78rem" }}>⚙ Admin</Link>
@@ -171,7 +179,9 @@ function UnicornDataLayout({ children }: { children: React.ReactNode }) {
           : session
             ? (role === "pending"
                 ? <AwaitingApproval />
-                : <NeedsKeyAccess pathname={pathname} />)
+                : !jwstOk
+                  ? <NoJwstAccess roman={romanOk} />
+                  : <NeedsKeyAccess pathname={pathname} />)
             /* not logged in + gated route: redirect is firing above; show the splash */
             : <RedirectSplash />}
       </div>
@@ -230,6 +240,24 @@ function NeedsKeyAccess({ pathname }: { pathname: string }) {
         believe you should.
       </p>
       <Link href="/data" className="signout" style={{ textDecoration: "none" }}>← Back to Overview</Link>
+    </Panel>
+  );
+}
+
+// Approved, but no JWST key (e.g. a Roman-only collaborator).
+function NoJwstAccess({ roman }: { roman: boolean }) {
+  return (
+    <Panel>
+      <div style={{ fontSize: "2rem", marginBottom: "0.75rem" }} aria-hidden>🔭</div>
+      <h1 className="page-title" style={{ fontSize: "1.5rem", color: "var(--text)", marginBottom: "0.75rem" }}>
+        No JWST access on this account
+      </h1>
+      <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", lineHeight: 1.6, marginBottom: "1.5rem" }}>
+        Your account isn&rsquo;t set up for the JWST catalogs. Contact Steven Finkelstein if you believe it should be.
+      </p>
+      {roman
+        ? <Link href="/roman" className="signout" style={{ textDecoration: "none" }}>Go to the Roman side →</Link>
+        : <Link href="/data" className="signout" style={{ textDecoration: "none" }}>← Back to Overview</Link>}
     </Panel>
   );
 }

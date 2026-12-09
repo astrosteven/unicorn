@@ -1,0 +1,97 @@
+"use client";
+// The Roman side of the site (RUNICORN). Everything under /roman needs a signed-in, approved
+// account with the `roman` access key (lib/access.ts; admins always pass). Same top-bar pattern
+// as the JWST /data layout, with the JWST ⇄ Roman slider set to Roman.
+import { useEffect } from "react";
+import { useRouter, usePathname } from "next/navigation";
+import Link from "next/link";
+import Image from "next/image";
+import { BASE_PATH } from "@/lib/site";
+import { supabase } from "@/lib/supabase";
+import { useProfile } from "@/lib/roles";
+import { canJwst, canRoman } from "@/lib/access";
+import SideSwitch, { ROMAN_PURPLE } from "@/app/SideSwitch";
+
+const NAV: { href: string; label: string }[] = [
+  { href: "/roman", label: "Overview" },
+];
+
+export default function RomanLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { session, role, access, loading } = useProfile();
+  const ok = canRoman(access, role);
+
+  useEffect(() => {
+    if (!loading && !session) router.replace("/login");
+  }, [loading, session, router]);
+
+  if (loading || !session) return (
+    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <span className="mono" style={{ color: "var(--text-dim)", fontSize: "0.85rem" }}>
+        {loading ? "Authenticating..." : "Redirecting to sign in…"}
+      </span>
+    </div>
+  );
+
+  const isActive = (href: string) => pathname === href || (href !== "/roman" && pathname.startsWith(href));
+
+  return (
+    <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column" }}>
+      <nav style={{
+        borderBottom: `1px solid rgba(157,107,255,0.35)`,
+        padding: "10px clamp(1.25rem, 4vw, 2.5rem)", minHeight: "64px",
+        display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap", rowGap: "8px",
+        background: "rgba(14,8,30,0.78)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)",
+        position: "sticky", top: 0, zIndex: 10,
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
+          <Link href="/roman" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: "10px" }}>
+            <Image src={`${BASE_PATH}/logo.png`} alt="UNICORN" width={30} height={30} style={{ objectFit: "contain" }} />
+            <span className="mono" style={{
+              fontSize: "1.05rem", fontWeight: 700, letterSpacing: "0.12em",
+              background: `linear-gradient(135deg, ${ROMAN_PURPLE}, var(--pink))`,
+              WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text",
+            }}>RUNICORN</span>
+          </Link>
+          {ok && (
+            <div className="navseg">
+              {NAV.map(l => (
+                <Link key={l.href} href={l.href} className={isActive(l.href) ? "navlink active" : "navlink"}>{l.label}</Link>
+              ))}
+            </div>
+          )}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          {ok && <SideSwitch side="roman" />}
+          {role === "admin" && <Link href="/data/admin" className="navlink" style={{ fontSize: "0.78rem" }}>⚙ Admin</Link>}
+          <button className="signout" onClick={async () => { await supabase.auth.signOut(); router.push("/"); }}>Sign out</button>
+        </div>
+      </nav>
+
+      <div style={{ flex: 1 }}>
+        {ok ? children : (
+          <main style={{ maxWidth: "560px", margin: "0 auto", padding: "5rem 2rem", textAlign: "center" }}>
+            <div className="card-bright" style={{ padding: "2.5rem 2rem" }}>
+              <div style={{ fontSize: "2rem", marginBottom: "0.75rem" }} aria-hidden>🔑</div>
+              <h1 className="page-title" style={{ fontSize: "1.5rem", color: "var(--text)", marginBottom: "0.75rem" }}>
+                This needs Roman access
+              </h1>
+              <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", lineHeight: 1.6, marginBottom: "1.5rem" }}>
+                The Roman pages are limited to collaborators with Roman access. Contact Steven Finkelstein if you
+                believe you should have it.
+              </p>
+              {canJwst(access, role) && <Link href="/data" className="signout" style={{ textDecoration: "none" }}>← Back to JWST</Link>}
+            </div>
+          </main>
+        )}
+      </div>
+
+      <footer style={{ borderTop: "1px solid var(--border)", padding: "1.5rem 2rem", textAlign: "center" }}>
+        <p style={{ fontSize: "0.75rem", color: "var(--text-dim)", fontFamily: "'Space Mono', monospace" }}>
+          RUNICORN — UNICORN for Roman — Finkelstein et al. — UT Austin
+        </p>
+      </footer>
+    </div>
+  );
+}
