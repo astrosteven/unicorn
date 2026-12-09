@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { BASE_PATH } from "@/lib/site";
+import { BASE_PATH, IS_ROMAN } from "@/lib/site";
 import { supabase } from "@/lib/supabase";
 import { useProfile } from "@/lib/roles";
 import { canJwst, canRoman } from "@/lib/access";
@@ -14,6 +14,7 @@ import SideSwitch, { ROMAN_PURPLE } from "@/app/SideSwitch";
 
 const NAV: { href: string; label: string }[] = [
   { href: "/roman", label: "Overview" },
+  { href: "/roman/search", label: "Search" },
 ];
 
 export default function RomanLayout({ children }: { children: React.ReactNode }) {
@@ -22,11 +23,16 @@ export default function RomanLayout({ children }: { children: React.ReactNode })
   const { session, role, access, loading } = useProfile();
   const ok = canRoman(access, role);
 
+  // Reached by a client-side navigation from the JWST side (e.g. browser back/forward)? Field lists
+  // are fixed per page load, so reload to get the Roman ones.
+  const wrongSide = !IS_ROMAN;
+  useEffect(() => { if (wrongSide) window.location.reload(); }, [wrongSide]);
+
   useEffect(() => {
     if (!loading && !session) router.replace("/login");
   }, [loading, session, router]);
 
-  if (loading || !session) return (
+  if (wrongSide || loading || !session) return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
       <span className="mono" style={{ color: "var(--text-dim)", fontSize: "0.85rem" }}>
         {loading ? "Authenticating..." : "Redirecting to sign in…"}
@@ -64,7 +70,8 @@ export default function RomanLayout({ children }: { children: React.ReactNode })
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           {ok && <SideSwitch side="roman" />}
-          {role === "admin" && <Link href="/data/admin" className="navlink" style={{ fontSize: "0.78rem" }}>⚙ Admin</Link>}
+          {/* Cross-side links are plain <a> (full load), never <Link> — see lib/site.ts SIDE. */}
+          {role === "admin" && <a href={`${BASE_PATH}/data/admin`} className="navlink" style={{ fontSize: "0.78rem" }}>⚙ Admin</a>}
           <button className="signout" onClick={async () => { await supabase.auth.signOut(); router.push("/"); }}>Sign out</button>
         </div>
       </nav>
@@ -81,7 +88,7 @@ export default function RomanLayout({ children }: { children: React.ReactNode })
                 The Roman pages are limited to collaborators with Roman access. Contact Steven Finkelstein if you
                 believe you should have it.
               </p>
-              {canJwst(access, role) && <Link href="/data" className="signout" style={{ textDecoration: "none" }}>← Back to JWST</Link>}
+              {canJwst(access, role) && <a href={`${BASE_PATH}/data`} className="signout" style={{ textDecoration: "none" }}>← Back to JWST</a>}
             </div>
           </main>
         )}

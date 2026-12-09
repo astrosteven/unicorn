@@ -1,5 +1,5 @@
 "use client";
-import { BASE_PATH, IS_SPAM } from "@/lib/site";
+import { BASE_PATH, IS_SPAM, IS_ROMAN } from "@/lib/site";
 import { encodeSavedVersion } from "@/lib/catalogVersion";
 import VersionMenu from "@/app/data/VersionMenu";
 import { useState, useRef, useEffect, Fragment, type ComponentType } from "react";
@@ -44,6 +44,7 @@ import {
   type SourceResult,
   type SpeczRec,
   type ZGrid,
+  REF_LABEL, refAlias,
 } from "@/app/data/_card/objectCard";
 import { LabelQuick, useLabelsTick } from "@/app/data/_card/LabelControls";  // ★ names + quick "＋ name" (key/admin)
 import { useProfile } from "@/lib/roles";
@@ -179,6 +180,8 @@ function neededIntPz(query: string): string[] {
 }
 
 // Columns the results table always shows; other queried columns are added dynamically.
+// Header (and sort key) of the fixed red-reference-band column: m₄₄₄ on JWST, m₁₈₄ on Roman.
+const M_RED_HDR = IS_ROMAN ? "m₁₈₄" : "m₄₄₄";
 const TABLE_FIXED_COLS = new Set(["id", "za", "m444", "zspec", "selected"]);
 const TABLE_CAP = 500;   // rows rendered in the results table (full set is retained separately)
 // Which queryable columns a query references (as whole words), minus the fixed ones —
@@ -333,7 +336,7 @@ function sortValueGetter(col: string): (m: MatchEntry) => number | string | null
     case "ID":       return m => m.id;
     case "field":    return m => m.fc.field;
     case "z_a":      return m => (typeof m.r.za === "number" ? m.r.za : null);
-    case "m₄₄₄":     return m => (typeof m.r.m444 === "number" ? m.r.m444 : null);
+    case M_RED_HDR:  return m => (typeof m.r.m444 === "number" ? m.r.m444 : null);
     case "zspec":    return m => (typeof m.r.zspec === "number" && m.r.zspec > 0 ? m.r.zspec : null);
     case "campfire": return m => (m.cz && typeof m.cz.z === "number" ? m.cz.z : null);
     case "selected": return m => (typeof m.r.selected === "number" ? m.r.selected : null);
@@ -408,7 +411,7 @@ export async function resolveDistRefs(query: string): Promise<{ q: string } | { 
 // = / !=; `= none` tests a missing value. Per-filter mag_/snr_/flux_ and colors <a>-<b>.
 type Pred = (r: IdxRow) => boolean;
 export function makePredicate(query: string): { test: Pred; need: string[] } | { error: string } {
-  let q = query.trim().toLowerCase();
+  let q = refAlias(query).trim().toLowerCase();   // Roman: m158/m184 → m277/m444
   if (!q) return { error: "Type a condition, e.g.  za > 9 and m444 < 28" };
   // dist(...) terms → placeholder columns dist__0, dist__1, … (their parentheses would otherwise be
   // read as grouping). Coordinates only here; Search resolves dist(field id) first (resolveDistRefs).
@@ -2017,7 +2020,7 @@ export default function SearchPage() {
               {tab.label}
             </button>
           ))}
-          <span style={{ marginLeft: "auto" }}><VersionMenu /></span>
+          {!IS_ROMAN && <span style={{ marginLeft: "auto" }}><VersionMenu /></span>}
         </div>
 
         {/* ID input */}
@@ -2230,7 +2233,7 @@ export default function SearchPage() {
               value={queryInput}
               onChange={e => setQueryInput(e.target.value)}
               onKeyDown={e => e.key === "Enter" && doSearch()}
-              placeholder="za > 9 and m444 < 28"
+              placeholder={IS_ROMAN ? "za > 6 and m184 < 26" : "za > 9 and m444 < 28"}
               style={{
                 width: "100%", background: "var(--bg)", border: "1px solid var(--border-bright)",
                 borderRadius: "4px", padding: "10px 12px", color: "var(--text)",
@@ -2274,7 +2277,7 @@ export default function SearchPage() {
                   ["int_zgt1 … int_zgt15", "integrated P(z > n), up to z=35 — e.g. int_zgt10 = P(z>10)"],
                   ["int_cen", "P(z) within ±0.15(1+za) of the best-fit za (peakiness / confidence)"],
                   ["int_zgtza_2", "integrated P(z > za−2) — probability at or above the best fit"],
-                  ["m277 / m444", "AB mag, F277W / F444W (Kron)"],
+                  IS_ROMAN ? ["m158 / m184", "AB mag, F158W / F184W (Kron) — the Roman reference bands"] : ["m277 / m444", "AB mag, F277W / F444W (Kron)"],
                   ["mabs", "absolute UV magnitude M_UV (rest 1500 Å)"],
                   ["m1500 / m1300", "apparent AB mag at rest 1500 / 1300 Å"],
                   ["beta", "rest-UV continuum slope β"],
@@ -2484,8 +2487,9 @@ export default function SearchPage() {
               style={{ background: "var(--accent-dim)", color: "var(--accent)", border: "1px solid rgba(196,144,216,0.3)", borderRadius: "5px", padding: "7px 14px", fontSize: "0.75rem", cursor: zipping ? "wait" : "pointer" }}>
               {zipping ? `${zipping}…` : `↓ download result cards — 1 image / object (${queryTotal.toLocaleString()})`}
             </button>
-            {/* Login-only handoffs (visual inspector, saved queries) — not on the public SPAM site. */}
-            {!IS_SPAM && <>
+            {/* Login-only handoffs (visual inspector, saved queries) — not on the public SPAM site, and
+                not yet on the Roman side (those pages are JWST-only for now). */}
+            {!IS_SPAM && !IS_ROMAN && <>
             <button onClick={sendToInspector} className="mono"
               title="Open these matched objects in the visual inspector"
               style={{ marginLeft: "8px", background: "var(--accent-dim)", color: "var(--accent2)", border: "1px solid rgba(239,159,205,0.3)", borderRadius: "5px", padding: "7px 14px", fontSize: "0.75rem", cursor: "pointer" }}>
@@ -2530,7 +2534,7 @@ export default function SearchPage() {
             <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Space Mono', monospace", fontSize: "0.8rem" }}>
               <thead>
                 <tr style={{ background: "rgba(176,124,198,0.08)" }}>
-                  {["ID", "field", "z_a", "m₄₄₄", "zspec", "campfire", ...queryCols, "selected", "", "map"].map((h, i) => {
+                  {["ID", "field", "z_a", M_RED_HDR, "zspec", "campfire", ...queryCols, "selected", "", "map"].map((h, i) => {
                     const sortable = !UNSORTABLE_COLS.has(h);
                     const active = sort.col === h && sortable;
                     return (
@@ -2631,8 +2635,8 @@ const DL_COLS: { key: string; label: string; get: (s: SourceResult) => unknown }
   { key: "ZU68",      label: "z_u68",    get: s => s.pz["ZU68"] },
   { key: "Z_LOWZ",    label: "z_lowz",   get: s => s.pz["Z_LOWZ"] },
   { key: "CHIA",      label: "chi2",     get: s => s.pz["CHIA"] },
-  { key: "m277",      label: "m277",     get: s => magOr(s.row["FLUX_F277W"]) },
-  { key: "m444",      label: "m444",     get: s => magOr(s.row["FLUX_F444W"]) },
+  { key: "m277",      label: REF_LABEL.m277,     get: s => magOr(s.row["FLUX_F277W"]) },
+  { key: "m444",      label: REF_LABEL.m444,     get: s => magOr(s.row["FLUX_F444W"]) },
   { key: "mabs",      label: "M_UV",     get: s => s.mabs },
   { key: "m1500",     label: "m1500",    get: s => s.m1500 },
   { key: "m1300",     label: "m1300",    get: s => s.m1300 },

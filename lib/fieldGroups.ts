@@ -21,6 +21,7 @@ export const FIELD_GROUPS: FieldGroup[] = [
   { field: "GOODS-N",    catalogs: ["goodsn"] },
   { field: "UDS",        catalogs: ["primeruds"] },
   { field: "Abell 2744", catalogs: ["a2744"] },
+  { field: "NEP",        catalogs: ["nep"] },          // Roman (only listed on the /roman side)
 ];
 
 export type CatalogNote = {

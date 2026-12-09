@@ -1,5 +1,5 @@
 "use client";
-import { BASE_PATH, IS_SPAM, SITE_FIELDS } from "@/lib/site";
+import { BASE_PATH, IS_SPAM, IS_ROMAN, SIDE, SITE_FIELDS } from "@/lib/site";
 // Shared object-card module: the data-wiring layer (field registry, index/zgrid/
 // per-object fetch with caching) plus the card renderer (SED + P(z) plots, cutout
 // montages, ResultCard). Imported by BOTH the Search page and the Explore/Map page
@@ -231,7 +231,11 @@ const LEGACY_PARENT = "Legacy/";
 const TOP_LEVEL_FIELDS = new Set<string>([]);
 // 2026-12-02: releases are versioned on Corral. v1.0 lives in Legacy/<dir>/v1.0/; v0.99 is read from
 // the original flat Legacy/<dir>/ (its R2-mirrored card keys; a hard-linked copy also sits in v0.99/).
-export function fieldCatDir(fc: { field: string; dir: string; version?: string }): string {
+export function fieldCatDir(fc: { field: string; dir: string; version?: string; side?: string }): string {
+  // Roman (2026-12-09): Corral unicorn/Roman/Catalogs/<FIELD>/Merged/v<ver>/ — a sibling of Catalogs/, so
+  // relative to the Catalogs root used everywhere here. (The R2 Worker only serves Catalogs/ + fitsgl/
+  // keys, so Roman card requests 404 there and fall back to Corral until "Roman/" is added to it.)
+  if (fc.side === "roman") return `../Roman/Catalogs/${fc.dir}/Merged/v${fc.version ?? "0.1"}`;
   if (IS_SPAM) return `spam/v${fc.version ?? "1.0"}`;   // unicorn/spam/v0.99/ and unicorn/spam/v1.0/
   const sub = fc.version && fc.version !== "0.99" ? `/v${fc.version}` : "";
   return (TOP_LEVEL_FIELDS.has(fc.field) ? "" : LEGACY_PARENT) + fc.dir + sub;
@@ -286,7 +290,8 @@ export function corralBase(): string {
 // (public/searchindex/); per-object cards + stamps come from Corral (unicorn/<dir>/web/).
 // Each field carries its own version — fields release on independent cadences.
 // `available` gates a field in the UI; flip to true once its index is committed.
-const ALL_SEARCH_FIELDS: { field: string; dir: string; prefix: string; version: string; available: boolean }[] = [
+// `side`: which side of the site lists the field — "jwst" (/data) or "roman" (/roman); see lib/site.ts SIDE.
+const ALL_SEARCH_FIELDS: { field: string; dir: string; prefix: string; version: string; available: boolean; side?: "jwst" | "roman" }[] = [
   { field: "CEERS",         dir: "CEERS",         prefix: "ceers",        version: fieldVersion("CEERS"), available: true },
   { field: "GOODS-S",       dir: "GOODSS",        prefix: "goodss",       version: fieldVersion("GOODS-S"), available: true },
   { field: "GOODS-N",       dir: "GOODSN",        prefix: "goodsn",       version: fieldVersion("GOODS-N"), available: true },
@@ -296,9 +301,22 @@ const ALL_SEARCH_FIELDS: { field: string; dir: string; prefix: string; version: 
   { field: "PRIMER-COSMOS", dir: "PRIMER-COSMOS", prefix: "primercosmos", version: fieldVersion("PRIMER-COSMOS"), available: true },
   { field: "PRIMER-UDS",    dir: "PRIMER-UDS",    prefix: "primeruds",    version: fieldVersion("PRIMER-UDS"), available: true },
   { field: "COSMOS",        dir: "COSMOS",        prefix: "cosmos",       version: fieldVersion("COSMOS"), available: true },
+  // Roman (RUNICORN). Fixed release per field (not the JWST v1.0/v0.99 menu).
+  { field: "NEP",           dir: "NEP",           prefix: "nep",          version: "0.1", available: true, side: "roman" },
 ];
 // The SPAM-mode build serves CEERS only.
-export const SEARCH_FIELDS = SITE_FIELDS ? ALL_SEARCH_FIELDS.filter(f => SITE_FIELDS!.has(f.field)) : ALL_SEARCH_FIELDS;
+export const SEARCH_FIELDS = ALL_SEARCH_FIELDS.filter(f =>
+  (SITE_FIELDS ? SITE_FIELDS.has(f.field) : true) && (f.side ?? "jwst") === SIDE);
+
+// Reference ("mid"/"red") bands per side: JWST F277W/F444W; Roman F158W/F184W. The index keeps the
+// column names m277/m444 for both; the Roman side labels them m158/m184 and accepts those names in
+// queries (see refAlias()).
+export const REF_BANDS = IS_ROMAN ? { mid: "f158w", red: "f184w" } : { mid: "f277w", red: "f444w" };
+export const REF_LABEL = IS_ROMAN ? { m277: "m158", m444: "m184" } : { m277: "m277", m444: "m444" };
+/** Roman side: rewrite m158/m184 to the index's m277/m444. */
+export function refAlias(q: string): string {
+  return IS_ROMAN ? q.replace(/\bm158\b/gi, "m277").replace(/\bm184\b/gi, "m444") : q;
+}
 
 export type FieldConfig = typeof SEARCH_FIELDS[0];
 
@@ -398,6 +416,19 @@ export async function loadField(fc: FieldConfig): Promise<{ idx: FieldIndex; zg:
     } catch (e) {
       if (override) throw e;  // explicit override: don't silently fall back
       [idx, zg] = await load(`${CORRAL_DEFAULT}/${fieldCatDir(fc)}/web`);
+    }
+    // Roman indexes (v0.1) carry m277/m444 as all-null (no F277W/F444W). Fill those two columns
+    // from the reference bands' Kron fluxes (nJy → AB, ZP 31.4) so the table, sort and m158/m184
+    // queries work. No-op once webprep writes them itself.
+    if (fc.side === "roman" && !(idx.m444 ?? []).some((v: number | null) => v != null)) {
+      const fx = await loadFilters(fc);
+      const mag = (b: string): NumCol => {
+        const f = fx?.[`flux_${b}`], e = fx?.[`fluxerr_${b}`];
+        if (!f) return null;
+        return f.map((v, i) => (v != null && v > 0 && !(e?.[i] != null && e[i]! >= 1e9))
+          ? Math.round((31.4 - 2.5 * Math.log10(v)) * 1000) / 1000 : null);
+      };
+      idx.m277 = mag(REF_BANDS.mid); idx.m444 = mag(REF_BANDS.red);
     }
     // Apply the visual-inspection override (removes from the SELECTED sample) before
     // caching, so the whole site — search `selected`, map colour, ★ badge, inspector —

@@ -10,3 +10,10 @@ export const SITE_NAME = IS_SPAM ? "SPAM" : "UNICORN";
 export const BASE_PATH = IS_SPAM ? "/spam" : "/unicorn";
 /** Fields this site serves (SEARCH_FIELDS[].field names). null = all. */
 export const SITE_FIELDS: Set<string> | null = IS_SPAM ? new Set(["CEERS"]) : null;
+/** Which side of the UNICORN site this page load is: JWST (/data…) or Roman (/roman…). Fixed per
+ *  full page load (module caches + field lists depend on it), so crossing sides must be a FULL
+ *  navigation: SideSwitch uses window.location, and each side's layout reloads if it finds itself
+ *  rendered under the wrong side (e.g. after client-side back/forward). */
+export const SIDE: "jwst" | "roman" =
+  !IS_SPAM && typeof window !== "undefined" && window.location.pathname.startsWith(`${BASE_PATH}/roman`) ? "roman" : "jwst";
+export const IS_ROMAN = SIDE === "roman";

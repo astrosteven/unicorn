@@ -1,5 +1,5 @@
 "use client";
-import { BASE_PATH, IS_SPAM } from "@/lib/site";
+import { BASE_PATH, IS_SPAM, IS_ROMAN } from "@/lib/site";
 import { useEffect, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
@@ -55,6 +55,9 @@ function UnicornDataLayout({ children }: { children: React.ReactNode }) {
   const router   = useRouter();
   const pathname = usePathname();
   const { session, role, access, loading } = useProfile();
+  // Reached by a client-side navigation from the Roman side? Field lists are fixed per page load
+  // (lib/site.ts SIDE), so reload to get the JWST ones.
+  useEffect(() => { if (IS_ROMAN) window.location.reload(); }, []);
 
   // Role decides the tier; access keys decide whether this account sees any JWST data at all
   // (a Roman-only account gets the public pages + a pointer to the Roman side).
@@ -95,7 +98,7 @@ function UnicornDataLayout({ children }: { children: React.ReactNode }) {
     }
   }, [loading, session, allowed, router]);
 
-  if (loading) return (
+  if (loading || IS_ROMAN) return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
       <span className="mono" style={{ color: "var(--text-dim)", fontSize: "0.85rem" }}>Authenticating...</span>
     </div>
@@ -256,7 +259,7 @@ function NoJwstAccess({ roman }: { roman: boolean }) {
         Your account isn&rsquo;t set up for the JWST catalogs. Contact Steven Finkelstein if you believe it should be.
       </p>
       {roman
-        ? <Link href="/roman" className="signout" style={{ textDecoration: "none" }}>Go to the Roman side →</Link>
+        ? <a href={`${BASE_PATH}/roman`} className="signout" style={{ textDecoration: "none" }}>Go to the Roman side →</a>
         : <Link href="/data" className="signout" style={{ textDecoration: "none" }}>← Back to Overview</Link>}
     </Panel>
   );

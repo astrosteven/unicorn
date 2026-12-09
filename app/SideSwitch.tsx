@@ -1,19 +1,19 @@
 "use client";
 // JWST ⇄ Roman slider in the top bar. Shown only to accounts with the `roman` key (lib/access.ts).
 // JWST (gold) on the left → /data, Roman (purple) on the right → /roman. The side shown follows
-// the URL; the last side chosen is remembered in localStorage.
-import { useRouter } from "next/navigation";
+// the URL; the last side chosen is remembered in localStorage. Crossing sides is a FULL page
+// load (not router.push): field lists and caches are fixed per load by lib/site.ts SIDE.
+import { BASE_PATH } from "@/lib/site";
 
 export const JWST_GOLD = "#f0c040";
 export const ROMAN_PURPLE = "#9d6bff";
 export const SIDE_KEY = "unicorn_side";
 
 export default function SideSwitch({ side }: { side: "jwst" | "roman" }) {
-  const router = useRouter();
   const go = (to: "jwst" | "roman") => {
     if (to === side) return;
     try { localStorage.setItem(SIDE_KEY, to); } catch { /* private mode */ }
-    router.push(to === "jwst" ? "/data" : "/roman");
+    window.location.assign(`${BASE_PATH}${to === "jwst" ? "/data" : "/roman"}`);
   };
   const roman = side === "roman";
   const label = (s: "jwst" | "roman", text: string, color: string) => (
