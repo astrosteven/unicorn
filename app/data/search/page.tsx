@@ -1332,7 +1332,7 @@ export default function SearchPage() {
     try {
       localStorage.setItem("mapQueue", JSON.stringify({ label: queryInput, ts: Date.now(), objects }));
     } catch { /* quota — open the map anyway (it'll just show all sources) */ }
-    window.open(`${BASE_PATH}/data/map?queued=1`, "_blank");
+    window.open(`${BASE_PATH}${sidePath("/data/map")}?queued=1`, "_blank");
   }
 
   // How many matched objects land on a fitsgl-mapped field (what "view on map" can show).
@@ -1589,7 +1589,7 @@ export default function SearchPage() {
         localStorage.setItem("mapRawMarkers", JSON.stringify({ field: uploadRawField, ts: Date.now(), coords }));
       } catch { /* quota — non-fatal */ }
       logUsage("upload_raw", { field: uploadRawField, n: coords.length });
-      window.open(`${BASE_PATH}/data/map?field=${encodeURIComponent(uploadRawField)}&raw=1`, "_blank");
+      window.open(`${BASE_PATH}${sidePath("/data/map")}?field=${encodeURIComponent(uploadRawField)}&raw=1`, "_blank");
       setStatus("idle");
       setMatchSummary(`Plotting ${coords.length} coordinate${coords.length === 1 ? "" : "s"} on the ${uploadRawField} map (new tab) ↗`);
       return;
@@ -2587,7 +2587,7 @@ export default function SearchPage() {
                     <td style={{ padding: "7px 14px", textAlign: "right", color: "var(--accent2)", fontSize: "0.72rem" }}>{open ? "▾ close" : "view →"}</td>
                     <td style={{ padding: "7px 14px", textAlign: "right", fontSize: "0.72rem" }} onClick={e => e.stopPropagation()}>
                       {FITSGL_BASE[r.fc.field]
-                        ? <a href={`${BASE_PATH}/data/map?field=${encodeURIComponent(r.fc.field)}&id=${r.id}`} title="Open in the color map (new tab)"
+                        ? <a href={`${BASE_PATH}${sidePath("/data/map")}?field=${encodeURIComponent(r.fc.field)}&id=${r.id}`} title="Open in the color map (new tab)"
                             target="_blank" rel="noopener"
                             style={{ color: "var(--accent)", textDecoration: "none" }}>map ↗</a>
                         : <span style={{ color: "var(--text-dim)" }}>—</span>}

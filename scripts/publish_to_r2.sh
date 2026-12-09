@@ -24,6 +24,12 @@
 #   SOURCE=corral ./publish_to_r2.sh cards    # copy from Corral's public HTTPS tree instead of
 #                                             # local disk (= exactly what the site serves now;
 #                                             # works for every field, slower: pulls from TACC)
+#   SOURCE=corral ./publish_to_r2.sh all NEP  # a Roman field (Roman fields: SOURCE=corral only)
+#
+# ── Roman (2026-12-09) ─────────────────────────────────────────────────────
+#   Roman fields mirror Corral's unicorn/Roman/ tree under the R2 key prefix Roman/ (same layout):
+#     cards   Roman/Catalogs/<DIR>/Merged/v<ver>/web/cards/   fitsgl  Roman/fitsgl/<prefix>/
+#   The unicorn-r2 Worker serves Roman/ keys. Field names (NEP, …) are accepted in the FIELD filter.
 #
 # ── Per-machine config (override via env) ──────────────────────────────────
 #   R2_REMOTE   rclone remote name                (default: r2)
@@ -35,6 +41,7 @@
 #   SRC_ROOTS   space-sep roots holding each field's <…>/Results/web/cards
 #               (default: Adonalsium's catalog roots — EDIT to match this machine)
 #   FITSGL_ROOT fitsgl tile tree: <FITSGL_ROOT>/<prefix>/…
+#   ROMAN_RELEASES  Roman releases to mirror (default: every v* dir under Corral Roman/Catalogs/<DIR>/Merged/)
 #   RELEASES    catalog releases to mirror for SOURCE=corral cards (default: "v0.99 v1.0").
 #               v0.99 cards live at the original flat Legacy/<DIR>/web/cards; every later release
 #               at Legacy/<DIR>/v<ver>/web/cards (2026-12-02). A release a field doesn't have yet
@@ -58,6 +65,11 @@ pfx_to_dir() { case "$1" in
   ceers) echo CEERS;; goodss) echo GOODSS;; goodsn) echo GOODSN;; a2744) echo A2744;;
   ngdeep) echo NGDEEP;; egs) echo EGS;; primercosmos) echo PRIMER-COSMOS;;
   primeruds) echo PRIMER-UDS;; cosmos) echo COSMOS;; *) echo "";; esac; }
+# Roman fields (Corral unicorn/Roman/…): prefix → dir / field name.
+ROMAN_PREFIXES="nep"
+roman_pfx_to_dir()   { case "$1" in nep) echo NEP;; *) echo "";; esac; }
+roman_pfx_to_field() { case "$1" in nep) echo NEP;; *) echo "";; esac; }
+
 pfx_to_field() { case "$1" in
   ceers) echo CEERS;; goodss) echo GOODS-S;; goodsn) echo GOODS-N;; a2744) echo A2744;;
   ngdeep) echo NGDEEP;; egs) echo EGS;; primercosmos) echo PRIMER-COSMOS;;
@@ -116,6 +128,24 @@ sync_cards_corral() {
         "${R2_REMOTE}:${R2_BUCKET}/Catalogs/Legacy/${d}${sub}/web/cards" || fail=1
     done
   done
+  # Roman: unicorn/Roman/Catalogs/<DIR>/Merged/v<ver>/web/cards → R2 Roman/Catalogs/… (same keys).
+  # Releases = every v* dir under Merged/ on Corral (autoindexed), unless ROMAN_RELEASES is set.
+  local rels kp
+  for pfx in $ROMAN_PREFIXES; do
+    d=$(roman_pfx_to_dir "$pfx"); fld=$(roman_pfx_to_field "$pfx")
+    want_field "$fld" || continue
+    rels="${ROMAN_RELEASES:-$("${RCLONE[@]}" lsf --dirs-only ":http:/unicorn/Roman/Catalogs/${d}/Merged/" 2>/dev/null | tr -d / | grep '^v' || true)}"
+    [ -n "$rels" ] || { echo "  [$fld]  no releases under Corral Roman/Catalogs/${d}/Merged/ — skipped"; continue; }
+    for rel in $rels; do
+      kp="Roman/Catalogs/${d}/Merged/${rel}/web/cards"
+      if ! curl -fsSI --retry 3 --retry-all-errors --retry-delay 20 --max-time 120 -o /dev/null \
+           "$CORRAL_HOST/unicorn/${kp}/${pfx}_cards.manifest.json"; then
+        echo "  [$fld $rel]  no cards manifest on Corral — skipped"; continue
+      fi
+      echo "  [$fld $rel]  corral:$kp"
+      retry3 r2sync ":http:/unicorn/${kp}" "${R2_REMOTE}:${R2_BUCKET}/${kp}" || fail=1
+    done
+  done
   [ "$fail" = 0 ] || { echo "  !! some card syncs failed (see above)"; exit 1; }
 }
 
@@ -154,6 +184,7 @@ discover_local_cards() {
 sync_cards() {
   [ "$SOURCE" = "corral" ] && { sync_cards_corral; return; }
   echo "── Scope A: web/cards → r2://${R2_BUCKET}/Catalogs/Legacy/<FIELD>[/v<ver>]/web/cards ──"
+  echo "   (Roman fields are mirrored with SOURCE=corral only)"
   local plan dups d fld cdir
   plan=$(discover_local_cards)
   [ -n "$plan" ] || { echo "  !! no web/cards dirs found under: $SRC_ROOTS"; echo "     set SRC_ROOTS for this machine (or SOURCE=corral)."; exit 1; }
@@ -171,28 +202,41 @@ sync_cards() {
   done <<< "$plan"
 }
 
+# fitsgl_corral_one FIELD KEYPATH — KEYPATH is the same under Corral /unicorn/ and in R2
+# (fitsgl/<pfx> or Roman/fitsgl/<pfx>). Band dirs come from fitsgl.json; fitsgl.json goes LAST.
+fitsgl_corral_one() {
+  local fld="$1" kp="$2" cfg dirs b fail=0
+  echo "  [$fld]  corral:$kp"
+  if ! cfg=$(curl -fsS --retry 5 --retry-all-errors --retry-delay 20 --max-time 300 "$CORRAL_HOST/unicorn/$kp/fitsgl.json"); then
+    echo "  !! [$fld] could not fetch fitsgl.json — skipping field"; return 1
+  fi
+  if ! dirs=$(printf '%s' "$cfg" | python3 -c 'import json,sys
+for d in sorted({t.split("/")[0] for b in json.load(sys.stdin)["dataset"]["bands"] for t in b["tiles"] if t.count("/")==1 and "://" not in t}): print(d)') \
+     || [ -z "$dirs" ]; then
+    echo "  !! [$fld] no band dirs parsed from fitsgl.json — skipping field"; return 1
+  fi
+  for b in $dirs; do
+    retry3 r2sync ":http:/unicorn/${kp}/${b}" "${R2_REMOTE}:${R2_BUCKET}/${kp}/${b}" || fail=1
+  done
+  # only publish the config if every band made it (an R2 fitsgl.json means "this field is complete")
+  [ "$fail" = 0 ] || return 1
+  retry3 "${RCLONE[@]}" copyto ":http:/unicorn/${kp}/fitsgl.json" "${R2_REMOTE}:${R2_BUCKET}/${kp}/fitsgl.json"
+}
+
 sync_fitsgl() {
   echo "── Scope B: fitsgl tiles → r2://${R2_BUCKET}/fitsgl/<prefix>  (source: $SOURCE) ──"
   if [ "$SOURCE" = "corral" ]; then
     # Each Corral fitsgl/<prefix>/ dir holds an index.html (standalone viewer), so Apache serves
     # that instead of an autoindex and rclone would see an EMPTY dir. So: read the band dirs
     # from fitsgl.json, sync each <band>/ (those DO autoindex), then upload fitsgl.json last.
-    local pfx fld cfg dirs b fail=0
+    local pfx fld fail=0
     for pfx in $ALL_PREFIXES; do
       fld=$(pfx_to_field "$pfx"); want_field "$fld" || continue
-      echo "  [$fld]  corral:fitsgl/$pfx"
-      if ! cfg=$(curl -fsS --retry 5 --retry-all-errors --retry-delay 20 --max-time 300 "$CORRAL_HOST/unicorn/fitsgl/$pfx/fitsgl.json"); then
-        echo "  !! [$fld] could not fetch fitsgl.json — skipping field"; fail=1; continue
-      fi
-      if ! dirs=$(printf '%s' "$cfg" | python3 -c 'import json,sys
-for d in sorted({t.split("/")[0] for b in json.load(sys.stdin)["dataset"]["bands"] for t in b["tiles"] if t.count("/")==1 and "://" not in t}): print(d)') \
-         || [ -z "$dirs" ]; then
-        echo "  !! [$fld] no band dirs parsed from fitsgl.json — skipping field"; fail=1; continue
-      fi
-      for b in $dirs; do
-        retry3 r2sync ":http:/unicorn/fitsgl/${pfx}/${b}" "${R2_REMOTE}:${R2_BUCKET}/fitsgl/${pfx}/${b}" || fail=1
-      done
-      retry3 "${RCLONE[@]}" copyto ":http:/unicorn/fitsgl/${pfx}/fitsgl.json" "${R2_REMOTE}:${R2_BUCKET}/fitsgl/${pfx}/fitsgl.json" || fail=1
+      fitsgl_corral_one "$fld" "fitsgl/$pfx" || fail=1
+    done
+    for pfx in $ROMAN_PREFIXES; do     # Roman: Corral unicorn/Roman/fitsgl/<pfx> → R2 Roman/fitsgl/<pfx>
+      fld=$(roman_pfx_to_field "$pfx"); want_field "$fld" || continue
+      fitsgl_corral_one "$fld" "Roman/fitsgl/$pfx" || fail=1
     done
     [ "$fail" = 0 ] || { echo "  !! some fitsgl fields/bands failed (see above)"; exit 1; }
     return

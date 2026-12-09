@@ -12,6 +12,9 @@ import type { FitsglConfig } from "@fitsgl/core";
 
 export const FITSGL_CORRAL_ROOT = "https://web.corral.tacc.utexas.edu/unicorn/fitsgl";
 export const FITSGL_R2_ROOT = "https://unicorn-r2.unicorn-astro.workers.dev/fitsgl";
+// Roman fields: unicorn/Roman/fitsgl/<prefix>/ on Corral ⇄ R2 key Roman/fitsgl/<prefix>/ (same layout).
+export const FITSGL_ROMAN_CORRAL_ROOT = "https://web.corral.tacc.utexas.edu/unicorn/Roman/fitsgl";
+export const FITSGL_ROMAN_R2_ROOT = "https://unicorn-r2.unicorn-astro.workers.dev/Roman/fitsgl";
 
 // An R2 attempt that stalls (rather than erroring) must not block the Corral fallback.
 const R2_TIMEOUT_MS = 8000;
@@ -21,8 +24,9 @@ const _loaded = new Map<string, Promise<LoadedFitsgl>>();
 
 function candidates(base: string): string[] {
   const b = base.replace(/\/$/, "");
-  if (FITSGL_R2_ROOT && b.startsWith(FITSGL_CORRAL_ROOT + "/")) {
-    return [FITSGL_R2_ROOT + b.slice(FITSGL_CORRAL_ROOT.length), b];
+  if (!FITSGL_R2_ROOT) return [b];   // R2 disabled → Corral only (both trees)
+  for (const [corral, r2] of [[FITSGL_CORRAL_ROOT, FITSGL_R2_ROOT], [FITSGL_ROMAN_CORRAL_ROOT, FITSGL_ROMAN_R2_ROOT]]) {
+    if (b.startsWith(corral + "/")) return [r2 + b.slice(corral.length), b];
   }
   return [b];
 }

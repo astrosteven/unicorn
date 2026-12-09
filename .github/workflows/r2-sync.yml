@@ -15,7 +15,7 @@ on:
         description: "cards | fitsgl | all"
         default: "all"
       fields:
-        description: "space-separated fields, e.g. 'EGS COSMOS' (blank = all)"
+        description: "space-separated fields, e.g. 'EGS COSMOS' or Roman 'NEP' (blank = all, JWST + Roman)"
         default: ""
       max_delete:
         description: "max R2 deletions per field/pass"

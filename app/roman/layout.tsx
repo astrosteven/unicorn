@@ -15,6 +15,7 @@ import SideSwitch, { ROMAN_PURPLE } from "@/app/SideSwitch";
 // Same tiers as the JWST nav: Search / My Queries for approved users, Inspect for key + admin.
 const NAV: { href: string; label: string; key?: boolean }[] = [
   { href: "/roman", label: "Overview" },
+  { href: "/roman/map", label: "Explore" },
   { href: "/roman/search", label: "Search" },
   { href: "/roman/queries", label: "My Queries" },
   { href: "/roman/inspect", label: "Inspect", key: true },

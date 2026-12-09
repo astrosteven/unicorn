@@ -1,5 +1,6 @@
 "use client";
-import { IS_SPAM } from "@/lib/site";
+import { IS_SPAM, IS_ROMAN } from "@/lib/site";
+import { FITSGL_BASE } from "@/app/data/_card/FitsglCutout";
 // Explore — an interactive fitsgl WebGL color map of CEERS. Pan/zoom the NIRCam
 // RGB mosaic; every catalog source is drawn as a clickable Kron-ellipse overlay
 // (green = selected, yellow = not) that opens the SAME SED / P(z) ResultCard used by
@@ -40,19 +41,21 @@ const MapViewer = dynamic(() => import("./MapViewer"), {
 const FITSGL_ROOT = FITSGL_CORRAL_ROOT;
 // Fields whose fitsgl tile pyramids are live on Corral. Add a prefix once its tiles
 // are uploaded — the switcher + per-field overlay then work automatically.
-const FITSGL_PREFIXES = ["ceers", "goodss", "goodsn", "a2744", "ngdeep", "primercosmos", "primeruds", "egs", "cosmos"];
+const FITSGL_PREFIXES = ["ceers", "goodss", "goodsn", "a2744", "ngdeep", "primercosmos", "primeruds", "egs", "cosmos", "nep"];
 const FITSGL_FIELDS: FieldConfig[] = SEARCH_FIELDS.filter(f => FITSGL_PREFIXES.includes(f.prefix));
 
 // Bands offered in the magnitude-filter dropdown. F277W/F444W come straight from the
 // base index; the rest resolve from the lazy per-band filters file on demand.
-const MAG_BANDS = ["F277W", "F444W", "F090W", "F115W", "F150W", "F200W", "F356W", "F410M"];
+// Roman: the reference bands F158W/F184W live in the index's m277/m444 columns (see loadField).
+const MAG_BANDS = IS_ROMAN ? ["F184W", "F158W", "F087W", "F106W", "F129W"]
+  : ["F277W", "F444W", "F090W", "F115W", "F150W", "F200W", "F356W", "F410M"];
 
 // "Go to" recenter field of view: show a ~5" region around the target. The viewer's
 // zoom is drawing-buffer px per native px, so the zoom that fits GOTO_FOV_ARCSEC across
 // the viewer width W (buffer px) is  W / (fov_arcsec / pixscale).
 const GOTO_FOV_ARCSEC = 5;       // manual "go to" box
 const DEEPLINK_FOV_ARCSEC = 10;  // map↗ deep-link from search zooms to a ~10"×10" region
-const PIXSCALE_ARCSEC = 0.03;   // 30 mas mosaics — native pixel scale of the fitsgl tiles
+const PIXSCALE_ARCSEC = IS_ROMAN ? 0.055 : 0.03;   // native tile pixel scale: 30 mas NIRCam, 55 mas Roman sky cells
 
 // Base URL for a field's fitsgl tiles: the ?data= mirror if set (…/fitsgl/<prefix>),
 // else the public Corral fitsgl root.
@@ -61,7 +64,7 @@ function tileBase(field: FieldConfig): string {
     const o = new URLSearchParams(window.location.search).get("data");
     if (o) return `${o.replace(/\/$/, "")}/fitsgl/${field.prefix}`;
   }
-  return `${FITSGL_ROOT}/${field.prefix}`;
+  return FITSGL_BASE[field.field] ?? `${FITSGL_ROOT}/${field.prefix}`;   // Roman fields have their own root
 }
 
 // Deep-link support: /data/map?field=<name|prefix>&id=<objid> opens that field and jumps

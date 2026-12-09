@@ -512,7 +512,7 @@ function Inner() {
     try {
       localStorage.setItem("mapQueue", JSON.stringify({ label: `saved query: ${query.name}`, ts: Date.now(), objects }));
     } catch { /* quota — open the map anyway */ }
-    window.open(`${BASE_PATH}/data/map?queued=1`, "_blank");
+    window.open(`${BASE_PATH}${sidePath("/data/map")}?queued=1`, "_blank");
   }
 
   function runXmatch() {

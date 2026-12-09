@@ -23,6 +23,7 @@ import { LiveStampMontage } from "@/app/data/inspect/LiveStampMontage";
 
 // On-the-fly WebGL color cutout (client-only), same as the card uses.
 import { FITSGL_BASE } from "@/app/data/_card/FitsglCutout";
+import { BASE_PATH, sidePath } from "@/lib/site";
 const FitsglCutout = dynamic(() => import("@/app/data/_card/FitsglCutout").then(m => m.FitsglCutout), { ssr: false });
 // Inspection color cutout: 1.5" on a side, stretched hard (bring up faint flux) so it
 // works as a quick "is this real?" check. Tunable.
@@ -34,10 +35,10 @@ const INSPECT_TRILOGY = { noiselum: 0.32, noisesig: 1.0, noisesig0: 1.0 };
 // for every field (CEERS shows ~23, NGDEEP ~11). Prefetch + fetch MUST use the same list
 // (shared cache key). WFC3 is excluded (not uploaded, and would 403 per-band).
 export const INSPECT_STAMP_BANDS = [
-  "f435w", "f606w", "f070w", "f775w", "f814w", "f090w", "f850l",
-  "f115w", "f140m", "f150w", "f162m", "f182m", "f200w", "f210m",
+  "f435w", "f606w", "f070w", "f775w", "f814w", "f087w", "f090w", "f850l", "f106w",
+  "f115w", "f129w", "f140m", "f150w", "f158w", "f162m", "f182m", "f184w", "f200w", "f210m",
   "f250m", "f277w", "f300m", "f335m", "f356w", "f360m", "f410m", "f430m", "f444w", "f460m", "f480m",
-];
+];  // incl. Roman WFI f087w/f106w/f129w/f158w/f184w (only bands a field has are fetched)
 
 // ---------------------------------------------------------------------------
 export default function InspectPage() {
@@ -672,7 +673,7 @@ export function InspectCard({ src }: { src: SourceResult }) {
           {/* Open the full fitsgl map, zoomed to a 5" region around this source, in a new tab
               (only for fields that have a map — none on the Roman side yet). */}
           {FITSGL_BASE[src.field ?? ""] && <a
-            href={`/unicorn/data/map?field=${encodeURIComponent(src.field ?? "")}&id=${src.row["ID"]}&fov=5`}
+            href={`${BASE_PATH}${sidePath("/data/map")}?field=${encodeURIComponent(src.field ?? "")}&id=${src.row["ID"]}&fov=5`}
             target="_blank" rel="noopener"
             style={{ color: "var(--accent)", textDecoration: "none", whiteSpace: "nowrap" }}
             title="Open the full fitsgl map here (5″ view) in a new tab"

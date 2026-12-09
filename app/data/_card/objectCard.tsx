@@ -29,15 +29,16 @@ const LiveStampMontage = dynamic(
 // Curated montage band set (non-WFC3, wavelength order). Passed explicitly so fetchStamp chunks the
 // request (a long band list otherwise blows the Worker's subrequest cap and truncates mid-montage).
 export const CARD_STAMP_BANDS = [
-  "f435w", "f606w", "f070w", "f775w", "f814w", "f090w", "f850l",
-  "f115w", "f140m", "f150w", "f162m", "f182m", "f200w", "f210m",
+  "f435w", "f606w", "f070w", "f775w", "f814w", "f087w", "f090w", "f850l", "f106w",
+  "f115w", "f129w", "f140m", "f150w", "f158w", "f162m", "f182m", "f184w", "f200w", "f210m",
   "f250m", "f277w", "f300m", "f335m", "f356w", "f360m", "f410m", "f430m", "f444w", "f460m", "f480m",
-];
+];  // incl. Roman WFI f087w/f106w/f129w/f158w/f184w (only bands a field has are fetched)
 // Fields that have live fitsgl tiles (drives whether the card shows the on-the-fly
 // cutout). Kept in sync with FITSGL_BASE in FitsglCutout.tsx — all fields with tiles
 // on Corral render the color panel on their cards.
 const FITSGL_FIELDS = new Set([
   "CEERS", "GOODS-S", "GOODS-N", "A2744", "NGDEEP", "PRIMER-COSMOS", "PRIMER-UDS", "EGS", "COSMOS",
+  "NEP",   // Roman
 ]);
 
 // Filter pivot wavelengths in microns. Covers HST/ACS + the full JWST/NIRCam

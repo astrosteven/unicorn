@@ -1,5 +1,5 @@
 "use client";
-import { BASE_PATH, IS_SPAM } from "@/lib/site";
+import { BASE_PATH, IS_SPAM, sidePath } from "@/lib/site";
 // Client-only WebGL viewer wrapper around @fitsgl/core's bare <FitsViewer>. Renders
 // the CEERS tile pyramid color map, then draws OUR OWN source overlay as an SVG layer
 // positioned over the viewer canvas: every catalog source (from the site search index)
@@ -75,7 +75,7 @@ import { supabase } from "@/lib/supabase";
 import { measureAperture, abMagFromNJy, type PhotometryResult } from "@/lib/photometry";
 import PhotometryPanel, { type MeasuredAperture, type PickedCatalog } from "./PhotometryPanel";
 import { catalogBandsFromFilters } from "./PhotometrySED";
-import { FILTER_WAVES } from "@/app/data/_card/objectCard";
+import { FILTER_WAVES, REF_BANDS } from "@/app/data/_card/objectCard";
 import { makePredicate } from "@/app/data/search/page";   // reuse the Search query language on the map
 
 type LoadState = "loading" | "ready" | "error";
@@ -1307,8 +1307,9 @@ export default function MapViewer({
   useEffect(() => {
     if (!idx || !magRangeActive) { setMagCol(null); return; }
     let cancelled = false;
-    if (magBand === "F277W" && idx.m277) { setMagCol(idx.m277); return; }
-    if (magBand === "F444W" && idx.m444) { setMagCol(idx.m444); return; }
+    // Index reference-band columns: m277/m444 hold F277W/F444W (JWST) or F158W/F184W (Roman).
+    if (magBand === REF_BANDS.mid.toUpperCase() && idx.m277) { setMagCol(idx.m277); return; }
+    if (magBand === REF_BANDS.red.toUpperCase() && idx.m444) { setMagCol(idx.m444); return; }
     (async () => {
       const fx = await loadFilters(field);
       if (cancelled || !fx) { setMagCol(null); return; }
@@ -2519,7 +2520,7 @@ export default function MapViewer({
     if (filters.magMin != null) sp.set("magmin", String(filters.magMin));
     if (filters.magMax != null) sp.set("magmax", String(filters.magMax));
     if (filters.magFilter && filters.magFilter !== DEFAULT_FILTERS.magFilter) sp.set("magfilt", filters.magFilter);
-    const url = `${window.location.origin}${BASE_PATH}/data/map?${sp.toString()}`;
+    const url = `${window.location.origin}${BASE_PATH}${sidePath("/data/map")}?${sp.toString()}`;
     const done = (msg: string) => { setShareMsg(msg); window.setTimeout(() => setShareMsg(""), 3500); };
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(() => done("link copied ✓"), () => { console.log("share link:", url); done("copy failed — see console"); });
     else { console.log("share link:", url); done("see console for link"); }
