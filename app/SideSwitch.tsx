@@ -4,6 +4,7 @@
 // the URL; the last side chosen is remembered in localStorage. Crossing sides is a FULL page
 // load (not router.push): field lists and caches are fixed per load by lib/site.ts SIDE.
 import { BASE_PATH } from "@/lib/site";
+import { startSideHaze } from "@/app/SideHaze";
 
 export const JWST_GOLD = "#f0c040";
 export const ROMAN_PURPLE = "#9d6bff";
@@ -13,7 +14,8 @@ export default function SideSwitch({ side }: { side: "jwst" | "roman" }) {
   const go = (to: "jwst" | "roman") => {
     if (to === side) return;
     try { localStorage.setItem(SIDE_KEY, to); } catch { /* private mode */ }
-    window.location.assign(`${BASE_PATH}${to === "jwst" ? "/data" : "/roman"}`);
+    // Purple haze toward Roman, gold toward JWST — fades in here, out on the new page (SideHaze).
+    startSideHaze(to, () => window.location.assign(`${BASE_PATH}${to === "jwst" ? "/data" : "/roman"}`));
   };
   const roman = side === "roman";
   const label = (s: "jwst" | "roman", text: string, color: string) => (

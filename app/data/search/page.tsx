@@ -1756,6 +1756,21 @@ export default function SearchPage() {
           const fc = avail.find(f =>
             f.prefix.toLowerCase() === tok || f.field.toLowerCase().replace(/[\s_-]/g, "") === tok);
           if (fc) idFields = [fc];
+          else {
+            // Not a field name → don't silently look up the trailing number (2026-12-09: "za > 6"
+            // typed into the ID box returned object 6). Query-like text → point at the Query tab.
+            setStatus("notfound");
+            setMatchSummary(/[<>=!]|\b(and|or|not)\b/i.test(raw)
+              ? `"${raw}" looks like a query — use the Query tab. The ID tab takes an object ID, e.g. "${avail[0]?.field ?? "CEERS"} 1019".`
+              : `Unknown field "${pm[1]}". Enter an object ID, optionally with a field name, e.g. "${avail[0]?.field ?? "CEERS"} 1019".`);
+            return;
+          }
+        } else if (!/^\d+$/.test(raw)) {
+          setStatus("notfound");
+          setMatchSummary(/[<>=!]/.test(raw)
+            ? `"${raw}" looks like a query — use the Query tab.`
+            : `Enter an object ID — optionally field-prefixed, e.g. "${avail[0]?.field ?? "CEERS"} 1019".`);
+          return;
         }
         const id = parseInt(idStr, 10);
         if (!Number.isFinite(id)) {
