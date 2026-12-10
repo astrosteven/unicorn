@@ -11,16 +11,17 @@
    "version": "0.1",
    "side": "roman",
    "status": "live",
-   "published": "2026-12-10T13:22:26Z",
-   "nobj": 41602,
-   "area_arcmin2": 62.15,
+   "published": "2026-12-10T14:09:45Z",
+   "nobj": 52237,
+   "area_arcmin2": 80.8,
    "area_note": "selectable area, tile overlaps counted once",
    "tiles": [
     "261p72x68y60",
     "261p72x69y66",
-    "261p72x69y67"
+    "261p72x69y67",
+    "261p72x63y58"
    ],
-   "ntiles": 3,
+   "ntiles": 4,
    "bands": [
     "F087W",
     "F106W",
@@ -52,6 +53,20 @@
     "fitsgl": "https://unicorn-r2.unicorn-astro.workers.dev/Roman/fitsgl/nep/fitsgl.json"
    },
    "card_index_files": [
+    "nep_cards_635800.idx.json",
+    "nep_cards_635801.idx.json",
+    "nep_cards_635802.idx.json",
+    "nep_cards_635803.idx.json",
+    "nep_cards_635804.idx.json",
+    "nep_cards_635805.idx.json",
+    "nep_cards_635806.idx.json",
+    "nep_cards_635807.idx.json",
+    "nep_cards_635808.idx.json",
+    "nep_cards_635809.idx.json",
+    "nep_cards_635810.idx.json",
+    "nep_cards_635811.idx.json",
+    "nep_cards_635812.idx.json",
+    "nep_cards_635813.idx.json",
     "nep_cards_686000.idx.json",
     "nep_cards_686001.idx.json",
     "nep_cards_686002.idx.json",
@@ -172,6 +187,6 @@
    ]
   }
  ],
- "updated": "2026-12-10T13:22:26Z",
+ "updated": "2026-12-10T14:09:45Z",
  "note": "Written by the Roman publish script (roman_publish/publish_roman.sh); the site should read this, not hard-code fields."
 }
