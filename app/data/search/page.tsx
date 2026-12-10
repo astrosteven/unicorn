@@ -1225,11 +1225,13 @@ export default function SearchPage() {
       setAutoRun(true);
       return;
     }
-    // ?field=<FIELD> (e.g. from the Roman overview cards): open the Query tab scoped to that field.
+    // ?field=<FIELD> (e.g. from the Roman overview cards): open the Query tab with `field = <prefix>`
+    // pre-filled (visible + editable; not run). Query mode itself always spans all fields.
     const pf = params.get("field");
-    if (pf && SEARCH_FIELDS.some(f => f.field === pf)) {
+    const pfc = pf ? SEARCH_FIELDS.find(f => f.field === pf) : undefined;
+    if (pfc) {
       setMode("query");
-      setSearchFieldByMode({ query: pf });
+      setQueryInput(`field = ${pfc.prefix} and `);
       return;
     }
     // No ?q= / ?queue= handoff — restore the last search (its inputs) so returning to this
@@ -1603,7 +1605,9 @@ export default function SearchPage() {
     }
 
     const avail = SEARCH_FIELDS.filter(f => f.available);
-    const fields = searchField === "all" ? avail : avail.filter(f => f.field === searchField);
+    // Query mode has no field selector: it always spans every field on this side (narrow with
+    // `field = …` in the query itself). Other modes honor their visible field dropdown.
+    const fields = (mode === "query" || searchField === "all") ? avail : avail.filter(f => f.field === searchField);
     // Re-apply LIVE inspection decisions to any already-loaded indices so a fresh Search picks up
     // classifications made since load — including in a separate inspector TAB, whose cache-clear
     // never reached this tab. Cheap (Supabase read + array pass); no index re-download.
