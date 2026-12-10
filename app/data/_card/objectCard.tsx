@@ -787,7 +787,10 @@ export async function translateIds(fc: FieldConfig, fromVersion: string, ids: nu
   if (fromVersion === fc.version) { for (const id of ids) out.set(id, id); return out; }
   const key = `${fc.prefix}@${fromVersion}`;
   _oldPos[key] ??= (async () => {
-    const d = await fetchJsonMaybeGz(`${INDEX_BASE}/${fc.prefix}_search_v${fromVersion}.json`);
+    // Old releases' indexes may live only on Corral (v0.99 is not shipped with the site — Pages 1 GB cap).
+    const name = `${fc.prefix}_search_v${fromVersion}.json`;
+    const d = await fetchJsonMaybeGz(`${INDEX_BASE}/${name}`).catch(() =>
+      fetchJsonMaybeGz(`${CORRAL_DEFAULT}/${fieldCatDir({ ...fc, version: fromVersion })}/web/${name}`));
     const m = new Map<number, [number, number]>();
     for (let i = 0; i < d.id.length; i++) m.set(Number(d.id[i]), [d.ra[i], d.dec[i]]);
     return m;
