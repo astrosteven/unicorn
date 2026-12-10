@@ -120,7 +120,7 @@
    "version": "0.1",
    "side": "roman",
    "status": "live",
-   "published": "2026-12-10T13:22:13Z",
+   "published": "2026-12-10T13:22:23Z",
    "nobj": 5130,
    "area_arcmin2": 18.11,
    "area_note": "selectable area, tile overlaps counted once",
@@ -172,6 +172,6 @@
    ]
   }
  ],
- "updated": "2026-12-10T13:22:13Z",
+ "updated": "2026-12-10T13:22:23Z",
  "note": "Written by the Roman publish script (roman_publish/publish_roman.sh); the site should read this, not hard-code fields."
 }
