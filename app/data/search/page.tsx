@@ -1225,6 +1225,13 @@ export default function SearchPage() {
       setAutoRun(true);
       return;
     }
+    // ?field=<FIELD> (e.g. from the Roman overview cards): open the Query tab scoped to that field.
+    const pf = params.get("field");
+    if (pf && SEARCH_FIELDS.some(f => f.field === pf)) {
+      setMode("query");
+      setSearchFieldByMode({ query: pf });
+      return;
+    }
     // No ?q= / ?queue= handoff — restore the last search (its inputs) so returning to this
     // tab from the map/inspector doesn't lose it. Matters most for UPLOAD (its file content
     // has no URL form), but restores every mode. autoRun re-runs it against the cached indices.

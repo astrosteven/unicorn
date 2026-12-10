@@ -1,3 +1,4 @@
+import { ROMAN_FIELDS } from "@/lib/romanFields";
 // ---- catalog release version (site-wide) -----------------------------------
 // The viewer picks ONE release for the whole site (nav menu, default v1.0). A field without that
 // release yet serves v0.99, so every field stays searchable. The choice lives in localStorage
@@ -8,8 +9,10 @@ export const CATALOG_VERSIONS = ["1.0", "0.99"];
 export const DEFAULT_CATALOG_VERSION = "1.0";
 export const V10_FIELDS = new Set<string>(["GOODS-N", "NGDEEP", "CEERS", "EGS", "PRIMER-UDS", "A2744", "GOODS-S", "PRIMER-COSMOS", "COSMOS"]);
 const VERSION_KEY = "unicorn_catalog_version";
-// Roman fields have their own fixed release (no v1.0/v0.99 menu) — field name → version.
-export const ROMAN_FIELD_VERSIONS: Record<string, string> = { NEP: "0.1" };
+// Roman fields have their own fixed release (no v1.0/v0.99 menu) — field name → version, from the
+// Roman field manifest (public/searchindex/roman_fields.json via lib/romanFields).
+export const ROMAN_FIELD_VERSIONS: Record<string, string> =
+  Object.fromEntries(ROMAN_FIELDS.map(f => [f.field, f.version]));
 /** Does a saved query (its `fields` list) belong to the Roman side? */
 export function isRomanQuery(fields: string[] | null | undefined): boolean {
   return (fields ?? []).some(f => f in ROMAN_FIELD_VERSIONS);

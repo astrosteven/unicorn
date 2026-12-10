@@ -6,6 +6,7 @@ import { BASE_PATH, IS_SPAM, IS_ROMAN, SIDE, SITE_FIELDS } from "@/lib/site";
 // so a source looks identical however you reach it. Extracted verbatim from the
 // original app/data/search/page.tsx — behavior is unchanged.
 import { fieldReleaseVersion } from "@/lib/catalogVersion";
+import { ROMAN_FIELDS, ROMAN_BANDS, romanDir, bandWaveFromName } from "@/lib/romanFields";
 import { placeUserLabel, matchNearest } from "@/lib/labelMatch";
 import { useState, useEffect, type ReactNode, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
@@ -26,19 +27,12 @@ const LiveStampMontage = dynamic(
   () => import("@/app/data/inspect/LiveStampMontage").then((m) => m.LiveStampMontage),
   { ssr: false },
 );
-// Curated montage band set (non-WFC3, wavelength order). Passed explicitly so fetchStamp chunks the
-// request (a long band list otherwise blows the Worker's subrequest cap and truncates mid-montage).
-export const CARD_STAMP_BANDS = [
-  "f435w", "f606w", "f070w", "f775w", "f814w", "f087w", "f090w", "f850l", "f106w",
-  "f115w", "f129w", "f140m", "f150w", "f158w", "f162m", "f182m", "f184w", "f200w", "f210m",
-  "f250m", "f277w", "f300m", "f335m", "f356w", "f360m", "f410m", "f430m", "f444w", "f460m", "f480m",
-];  // incl. Roman WFI f087w/f106w/f129w/f158w/f184w (only bands a field has are fetched)
 // Fields that have live fitsgl tiles (drives whether the card shows the on-the-fly
 // cutout). Kept in sync with FITSGL_BASE in FitsglCutout.tsx — all fields with tiles
 // on Corral render the color panel on their cards.
 const FITSGL_FIELDS = new Set([
   "CEERS", "GOODS-S", "GOODS-N", "A2744", "NGDEEP", "PRIMER-COSMOS", "PRIMER-UDS", "EGS", "COSMOS",
-  "NEP",   // Roman
+  ...ROMAN_FIELDS.map(f => f.field),   // Roman: every manifest field ships fitsgl tiles
 ]);
 
 // Filter pivot wavelengths in microns. Covers HST/ACS + the full JWST/NIRCam
@@ -56,6 +50,18 @@ export const FILTER_WAVES: Record<string, number> = {
   // Roman WFI (approximate pivot wavelengths; names don't collide with HST/JWST)
   F062W:0.620, F087W:0.869, F106W:1.060, F129W:1.293, F146W:1.464, F158W:1.577, F184W:1.842, F213W:2.125,
 };
+// Pivot wavelength for ordering; unknown names fall back to the F<nnn> digits (F062W → 0.62 µm).
+const bandWave = (b: string) => FILTER_WAVES[b.toUpperCase()] ?? bandWaveFromName(b);
+// Curated montage band set (non-WFC3, wavelength order). Passed explicitly so fetchStamp chunks the
+// request (a long band list otherwise blows the Worker's subrequest cap and truncates mid-montage).
+const JWST_STAMP_BANDS = [
+  "f435w", "f606w", "f070w", "f775w", "f814w", "f090w", "f850l",
+  "f115w", "f140m", "f150w", "f162m", "f182m", "f200w", "f210m",
+  "f250m", "f277w", "f300m", "f335m", "f356w", "f360m", "f410m", "f430m", "f444w", "f460m", "f480m",
+];
+// + every Roman manifest band, merged in wavelength order (only bands a field has are fetched).
+export const CARD_STAMP_BANDS = [...new Set([...JWST_STAMP_BANDS, ...ROMAN_BANDS.map(b => b.toLowerCase())])]
+  .sort((a, b) => bandWave(a) - bandWave(b));
 const ACS_FILTERS  = new Set(["F435W","F475W","F606W","F775W","F814W","F850L"]);
 // Medium/narrow bands render smaller so they don't crowd the broad-band points.
 const MEDIUM_FILTERS = new Set(
@@ -304,8 +310,9 @@ const ALL_SEARCH_FIELDS: { field: string; dir: string; prefix: string; version: 
   { field: "PRIMER-COSMOS", dir: "PRIMER-COSMOS", prefix: "primercosmos", version: fieldVersion("PRIMER-COSMOS"), available: true },
   { field: "PRIMER-UDS",    dir: "PRIMER-UDS",    prefix: "primeruds",    version: fieldVersion("PRIMER-UDS"), available: true },
   { field: "COSMOS",        dir: "COSMOS",        prefix: "cosmos",       version: fieldVersion("COSMOS"), available: true },
-  // Roman (RUNICORN). Fixed release per field (not the JWST v1.0/v0.99 menu).
-  { field: "NEP",           dir: "NEP",           prefix: "nep",          version: fieldVersion("NEP"), available: true, side: "roman" },
+  // Roman (RUNICORN): one entry per live field in the Roman field manifest (lib/romanFields).
+  // Fixed release per field (not the JWST v1.0/v0.99 menu).
+  ...ROMAN_FIELDS.map(f => ({ field: f.field, dir: romanDir(f), prefix: f.prefix, version: f.version, available: true, side: "roman" as const })),
 ];
 // The SPAM-mode build serves CEERS only.
 export const SEARCH_FIELDS = ALL_SEARCH_FIELDS.filter(f =>

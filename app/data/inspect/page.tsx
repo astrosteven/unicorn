@@ -13,7 +13,7 @@ import dynamic from "next/dynamic";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, type Inspection, type InspectDecision } from "@/lib/supabase";
 import {
-  SEARCH_FIELDS, loadField, loadDb, fetchObject, cachedIndex, SEDPlot, PZPlot, ResultCard, clearInspectCaches, canAddLabels,
+  SEARCH_FIELDS, CARD_STAMP_BANDS, loadField, loadDb, fetchObject, cachedIndex, SEDPlot, PZPlot, ResultCard, clearInspectCaches, canAddLabels,
   type SourceResult, type FieldConfig, type FieldIndex,
 } from "@/app/data/_card/objectCard";
 import { LabelQuick, useLabelsTick } from "@/app/data/_card/LabelControls";
@@ -34,11 +34,7 @@ const INSPECT_TRILOGY = { noiselum: 0.32, noisesig: 1.0, noisesig0: 1.0 };
 // so the full set loads fast; it also filters to whatever exists per field, so this union works
 // for every field (CEERS shows ~23, NGDEEP ~11). Prefetch + fetch MUST use the same list
 // (shared cache key). WFC3 is excluded (not uploaded, and would 403 per-band).
-export const INSPECT_STAMP_BANDS = [
-  "f435w", "f606w", "f070w", "f775w", "f814w", "f087w", "f090w", "f850l", "f106w",
-  "f115w", "f129w", "f140m", "f150w", "f158w", "f162m", "f182m", "f184w", "f200w", "f210m",
-  "f250m", "f277w", "f300m", "f335m", "f356w", "f360m", "f410m", "f430m", "f444w", "f460m", "f480m",
-];  // incl. Roman WFI f087w/f106w/f129w/f158w/f184w (only bands a field has are fetched)
+export const INSPECT_STAMP_BANDS = CARD_STAMP_BANDS;   // same list as the card (JWST + Roman manifest bands)
 
 // ---------------------------------------------------------------------------
 export default function InspectPage() {

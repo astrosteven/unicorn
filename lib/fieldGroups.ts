@@ -1,3 +1,4 @@
+import { ROMAN_FIELDS } from "@/lib/romanFields";
 // fieldGroups — the sky FIELDS that UNICORN's nine CATALOGS live in.
 //
 // A field is a region of sky (EGS, COSMOS, GOODS-S, …). A catalog is one reduction + its
@@ -21,7 +22,8 @@ export const FIELD_GROUPS: FieldGroup[] = [
   { field: "GOODS-N",    catalogs: ["goodsn"] },
   { field: "UDS",        catalogs: ["primeruds"] },
   { field: "Abell 2744", catalogs: ["a2744"] },
-  { field: "NEP",        catalogs: ["nep"] },          // Roman (only listed on the /roman side)
+  // Roman fields (only listed on the /roman side), one catalog each, from the Roman field manifest.
+  ...ROMAN_FIELDS.map(f => ({ field: f.field, catalogs: [f.prefix] })),
 ];
 
 export type CatalogNote = {

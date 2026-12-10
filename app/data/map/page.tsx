@@ -1,5 +1,6 @@
 "use client";
 import { IS_SPAM, IS_ROMAN } from "@/lib/site";
+import { ROMAN_FIELDS, ROMAN_BANDS } from "@/lib/romanFields";
 import { FITSGL_BASE } from "@/app/data/_card/FitsglCutout";
 // Explore — an interactive fitsgl WebGL color map of CEERS. Pan/zoom the NIRCam
 // RGB mosaic; every catalog source is drawn as a clickable Kron-ellipse overlay
@@ -41,13 +42,13 @@ const MapViewer = dynamic(() => import("./MapViewer"), {
 const FITSGL_ROOT = FITSGL_CORRAL_ROOT;
 // Fields whose fitsgl tile pyramids are live on Corral. Add a prefix once its tiles
 // are uploaded — the switcher + per-field overlay then work automatically.
-const FITSGL_PREFIXES = ["ceers", "goodss", "goodsn", "a2744", "ngdeep", "primercosmos", "primeruds", "egs", "cosmos", "nep"];
+const FITSGL_PREFIXES = ["ceers", "goodss", "goodsn", "a2744", "ngdeep", "primercosmos", "primeruds", "egs", "cosmos", ...ROMAN_FIELDS.map(f => f.prefix)];
 const FITSGL_FIELDS: FieldConfig[] = SEARCH_FIELDS.filter(f => FITSGL_PREFIXES.includes(f.prefix));
 
 // Bands offered in the magnitude-filter dropdown. F277W/F444W come straight from the
 // base index; the rest resolve from the lazy per-band filters file on demand.
 // Roman: the reference bands F158W/F184W live in the index's m277/m444 columns (see loadField).
-const MAG_BANDS = IS_ROMAN ? ["F184W", "F158W", "F087W", "F106W", "F129W"]
+const MAG_BANDS = IS_ROMAN ? ["F184W", "F158W", ...ROMAN_BANDS.filter(b => b !== "F184W" && b !== "F158W")]
   : ["F277W", "F444W", "F090W", "F115W", "F150W", "F200W", "F356W", "F410M"];
 
 // "Go to" recenter field of view: show a ~5" region around the target. The viewer's

@@ -1,11 +1,44 @@
 "use client";
-// Roman overview: the Roman fields (NEP v0.1 so far) with a link into Roman Search.
+// Roman overview: one card per live field in the Roman field manifest (public/searchindex/roman_fields.json,
+// via lib/romanFields — written by the Roman publish script on every release). Titles, descriptions, counts,
+// area, sky cells and bands all come from the manifest; nothing here is per-field.
 import Link from "next/link";
 import { ROMAN_PURPLE } from "@/app/SideSwitch";
+import { SEARCH_FIELDS } from "@/app/data/_card/objectCard";
+import { ROMAN_FIELDS, type RomanField } from "@/lib/romanFields";
 
-const BANDS = ["F087W", "F106W", "F129W", "F158W", "F184W"];
+function FieldCard({ f }: { f: RomanField }) {
+  const nCells = f.tiles?.length ?? 0;
+  const short = f.title.split(" —")[0];
+  return (
+    <div className="card" style={{ padding: "1.4rem 1.5rem", borderColor: "rgba(157,107,255,0.4)", marginBottom: "1.25rem" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
+        <h2 className="page-title" style={{ fontSize: "1.25rem", color: "var(--text)" }}>{f.title}</h2>
+        <span className="mono" style={{
+          fontSize: "0.72rem", color: ROMAN_PURPLE, border: `1px solid ${ROMAN_PURPLE}`, borderRadius: 999, padding: "2px 10px",
+        }}>v{f.version}{f.nobj != null && <> · {f.nobj.toLocaleString()} sources</>}</span>
+      </div>
+      <p style={{ color: "var(--text-muted)", fontSize: "0.88rem", lineHeight: 1.6, margin: "0.6rem 0 1rem" }}>
+        {f.description}
+        {nCells > 0 && <> The current release covers {nCells} sky cell{nCells === 1 ? "" : "s"}
+          {f.area_arcmin2 != null && <>, {f.area_arcmin2.toFixed(1)} arcmin² selectable</>}.</>}
+      </p>
+      <div className="mono" style={{ fontSize: "0.78rem", color: "var(--text-dim)", display: "grid", gap: 6 }}>
+        <div>Bands&nbsp;&nbsp;&nbsp;{(f.bands ?? []).map(b => <span key={b} style={{ color: "var(--text)", marginRight: 10 }}>{b}</span>)}</div>
+        <div>Pixels&nbsp;&nbsp;{f.pixscale_arcsec ?? 0.055}″ sky-cell grid</div>
+        {nCells > 0 && <div>Tiles&nbsp;&nbsp;&nbsp;{nCells} sky cell{nCells === 1 ? "" : "s"} ({f.tiles!.join(", ")})</div>}
+      </div>
+      <Link href={`/roman/search?field=${encodeURIComponent(f.field)}`} className="mono" style={{
+        display: "inline-block", marginTop: "1.1rem", padding: "8px 16px", borderRadius: 6, textDecoration: "none",
+        fontSize: "0.8rem", fontWeight: 700, color: "#140d24", background: ROMAN_PURPLE,
+      }}>Search {short} →</Link>
+    </div>
+  );
+}
 
 export default function RomanOverview() {
+  const known = new Set(SEARCH_FIELDS.map(s => s.field));
+  const fields = ROMAN_FIELDS.filter(f => known.has(f.field));
   return (
     <main style={{ maxWidth: "960px", margin: "0 auto", padding: "2.5rem clamp(1.25rem, 4vw, 2.5rem)" }}>
       <h1 className="page-title" style={{ fontSize: "2rem", color: "var(--text)", marginBottom: "0.4rem" }}>
@@ -15,28 +48,7 @@ export default function RomanOverview() {
         UNICORN catalogs built from Nancy Grace Roman Space Telescope WFI imaging, with the same
         detection, photometry and photometric-redshift pipeline as the JWST catalogs.
       </p>
-
-      <div className="card" style={{ padding: "1.4rem 1.5rem", borderColor: "rgba(157,107,255,0.4)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
-          <h2 className="page-title" style={{ fontSize: "1.25rem", color: "var(--text)" }}>NEP — North Ecliptic Pole</h2>
-          <span className="mono" style={{
-            fontSize: "0.72rem", color: ROMAN_PURPLE, border: `1px solid ${ROMAN_PURPLE}`, borderRadius: 999, padding: "2px 10px",
-          }}>v0.1 · 15,950 sources</span>
-        </div>
-        <p style={{ color: "var(--text-muted)", fontSize: "0.88rem", lineHeight: 1.6, margin: "0.6rem 0 1rem" }}>
-          Roman commissioning data (CAR-917 PFAC Deep Field). The first release covers one sky cell,
-          about 21 arcmin². The catalog is searchable now; object cards follow once they are on Corral.
-        </p>
-        <div className="mono" style={{ fontSize: "0.78rem", color: "var(--text-dim)", display: "grid", gap: 6 }}>
-          <div>Bands&nbsp;&nbsp;&nbsp;{BANDS.map(b => <span key={b} style={{ color: "var(--text)", marginRight: 10 }}>{b}</span>)}</div>
-          <div>Pixels&nbsp;&nbsp;0.055″ sky-cell grid</div>
-          <div>Tiles&nbsp;&nbsp;&nbsp;1 sky cell (261p72x68y60)</div>
-        </div>
-        <Link href="/roman/search" className="mono" style={{
-          display: "inline-block", marginTop: "1.1rem", padding: "8px 16px", borderRadius: 6, textDecoration: "none",
-          fontSize: "0.8rem", fontWeight: 700, color: "#140d24", background: ROMAN_PURPLE,
-        }}>Search NEP →</Link>
-      </div>
+      {fields.map(f => <FieldCard key={f.field} f={f} />)}
     </main>
   );
 }

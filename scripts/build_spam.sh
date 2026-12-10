@@ -32,6 +32,8 @@ rm -rf app/roman app/login app/data/queries app/data/review app/data/admin app/d
 rm -f  app/data/inspect/page.tsx app/data/page.tsx
 # Search indexes: CEERS only (plus the shared name labels, filtered to CEERS in code).
 find public/searchindex -type f ! -name 'ceers_*' ! -name 'labels.json' -delete
+# lib/romanFields imports the Roman field manifest at build time; SPAM has no Roman side → empty manifest.
+echo '{"schema":1,"fields":[]}' > public/searchindex/roman_fields.json
 # NIRSpec/JWST planning data (footprints are off) and the UNICORN notebook.
 rm -rf public/nirspec public/unicorn_example.ipynb
 # SPAM theme + assets.

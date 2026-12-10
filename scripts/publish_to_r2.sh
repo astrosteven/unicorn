@@ -65,10 +65,22 @@ pfx_to_dir() { case "$1" in
   ceers) echo CEERS;; goodss) echo GOODSS;; goodsn) echo GOODSN;; a2744) echo A2744;;
   ngdeep) echo NGDEEP;; egs) echo EGS;; primercosmos) echo PRIMER-COSMOS;;
   primeruds) echo PRIMER-UDS;; cosmos) echo COSMOS;; *) echo "";; esac; }
-# Roman fields (Corral unicorn/Roman/…): prefix → dir / field name.
-ROMAN_PREFIXES="nep"
-roman_pfx_to_dir()   { case "$1" in nep) echo NEP;; *) echo "";; esac; }
-roman_pfx_to_field() { case "$1" in nep) echo NEP;; *) echo "";; esac; }
+# Roman fields (Corral unicorn/Roman/…): read from the Roman field manifest the Roman publish commits
+# (public/searchindex/roman_fields.json; override with ROMAN_MANIFEST=<path>). Lines "prefix dir field".
+ROMAN_MANIFEST="${ROMAN_MANIFEST:-$(cd "$(dirname "$0")/.." && pwd)/public/searchindex/roman_fields.json}"
+ROMAN_TABLE=""
+if [ -f "$ROMAN_MANIFEST" ]; then
+  ROMAN_TABLE=$(python3 -c '
+import json, re, sys
+for f in json.load(open(sys.argv[1])).get("fields", []):
+    if f.get("status", "live") != "live": continue
+    m = re.search(r"/Roman/Catalogs/([^/]+)/", f.get("corral", {}).get("catalog", ""))
+    print(f["prefix"], m.group(1) if m else f["field"], f["field"])
+' "$ROMAN_MANIFEST")
+fi
+ROMAN_PREFIXES=$(echo "$ROMAN_TABLE" | awk 'NF{print $1}' | tr '\n' ' ')
+roman_pfx_to_dir()   { echo "$ROMAN_TABLE" | awk -v p="$1" '$1==p{print $2}'; }
+roman_pfx_to_field() { echo "$ROMAN_TABLE" | awk -v p="$1" '$1==p{print $3}'; }
 
 pfx_to_field() { case "$1" in
   ceers) echo CEERS;; goodss) echo GOODS-S;; goodsn) echo GOODS-N;; a2744) echo A2744;;

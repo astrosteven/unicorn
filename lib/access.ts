@@ -11,7 +11,7 @@ export const ACCESS_KEYS: { key: AccessKey; label: string; side: "jwst" | "roman
   { key: "jwst:all",    label: "JWST all", side: "jwst",  desc: "Every JWST collection, including future ones" },
   { key: "jwst:legacy", label: "Legacy",   side: "jwst",  desc: "The JWST fields live today" },
   { key: "jwst:lapis",  label: "LAPIS",    side: "jwst",  desc: "LAPIS fields (none on the site yet)" },
-  { key: "roman",       label: "Roman",    side: "roman", desc: "The whole Roman side (NEP, …)" },
+  { key: "roman",       label: "Roman",    side: "roman", desc: "The whole Roman side (every field in the Roman field manifest)" },
 ];
 
 // What an approved account gets if its row has no keys column yet (SQL not run) — the same as

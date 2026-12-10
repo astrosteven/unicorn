@@ -20,7 +20,8 @@
 // MUST be client-only (WebGL2 + window): consumers dynamic-import it with { ssr:false }.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FitsViewer, type FitsViewerHandle } from "@fitsgl/core/react";
-import { FITSGL_CORRAL_ROOT, FITSGL_ROMAN_CORRAL_ROOT, loadFitsglWithFallback } from "@/lib/fitsglSource";
+import { FITSGL_CORRAL_ROOT, loadFitsglWithFallback } from "@/lib/fitsglSource";
+import { ROMAN_FIELDS, romanFitsglBase } from "@/lib/romanFields";
 import {
   type FitsglConfig,
   type ViewerConfig,
@@ -67,7 +68,8 @@ export const FITSGL_BASE: Record<string, string> = {
   "PRIMER-UDS":    `${FITSGL_ROOT}/primeruds`,
   "EGS":           `${FITSGL_ROOT}/egs`,
   "COSMOS":        `${FITSGL_ROOT}/cosmos`,
-  "NEP":           `${FITSGL_ROMAN_CORRAL_ROOT}/nep`,   // Roman (R2-first via lib/fitsglSource)
+  // Roman fields (Corral unicorn/Roman/fitsgl/<prefix>, read R2-first via lib/fitsglSource) — from the manifest.
+  ...Object.fromEntries(ROMAN_FIELDS.map(f => [f.field, romanFitsglBase(f)])),
 };
 
 // The default cutout field of view, arcsec (matches the retired static RGB stamp).
