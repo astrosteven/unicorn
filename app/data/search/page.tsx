@@ -1,5 +1,6 @@
 "use client";
 import { BASE_PATH, IS_SPAM, IS_ROMAN, sidePath } from "@/lib/site";
+import { romanIdName } from "@/lib/romanFields";
 import { encodeSavedVersion } from "@/lib/catalogVersion";
 import VersionMenu from "@/app/data/VersionMenu";
 import { useState, useRef, useEffect, Fragment, type ComponentType } from "react";
@@ -44,14 +45,14 @@ import {
   type SourceResult,
   type SpeczRec,
   type ZGrid,
-  REF_LABEL, refAlias,
+  REF_LABEL, refAlias, idNameOf,
 } from "@/app/data/_card/objectCard";
 import { LabelQuick, useLabelsTick } from "@/app/data/_card/LabelControls";  // ★ names + quick "＋ name" (key/admin)
 import { useProfile } from "@/lib/roles";
 
 type SearchMode = "id" | "name" | "radec" | "upload" | "query";
 type ResultState = "idle" | "searching" | "found" | "notfound" | "multi" | "table";
-type QueryRow = { fc: typeof SEARCH_FIELDS[0]; id: number; za: number | null; m444: number | null; zspec: number | null; selected: number | null; cz: SpeczRec | null; extra: (number | string | null)[] };
+type QueryRow = { fc: typeof SEARCH_FIELDS[0]; id: number; za: number | null; m444: number | null; zspec: number | null; selected: number | null; cz: SpeczRec | null; extra: (number | string | null)[]; idname?: string | null };
 
 // ---- SQL-style query over the search index ---------------------------------
 type IdxRow = Record<string, number | string | null>;
@@ -1377,6 +1378,7 @@ export default function SearchPage() {
       selected: (typeof m.r.selected === "number" ? m.r.selected : null),
       cz: m.cz,
       extra: cols.map(c => colGetter(c)(m.r)),
+      idname: IS_ROMAN ? romanIdName(m.id, m.r.tile, m.r.idname) : null,
     };
   }
 
@@ -1419,7 +1421,7 @@ export default function SearchPage() {
     return {
       field: m.fc.field,   // canonical site name (the index/card store "PRIMERUDS"; the site uses "PRIMER-UDS")
       row: {
-        ID: m.id, RA: n(r.ra), DEC: n(r.dec), X: n(r.x), Y: n(r.y), TILE: s(r.tile),
+        ID: m.id, RA: n(r.ra), DEC: n(r.dec), X: n(r.x), Y: n(r.y), TILE: s(r.tile), IDNAME: s(r.idname),
         FLUX_F277W: fluxOfMag(r.m277), FLUX_F444W: fluxOfMag(r.m444),
         RH_F277W: n(r.rh_277), RH_F444W: n(r.rh_444), DEPTHTIER: n(r.depthtier),
         KRON_RADIUS: n(r.kron_radius), A_IMAGE: n(r.a_image), B_IMAGE: n(r.b_image), DETECTCAT: s(r.detectcat),
@@ -1487,6 +1489,7 @@ export default function SearchPage() {
       zspec: (typeof r.zspec === "number" ? r.zspec : null),
       selected: (typeof r.selected === "number" ? r.selected : null),
       cz, extra: getters.map(g => g(r)),
+      idname: IS_ROMAN ? romanIdName(id, r.tile, r.idname) : null,
     };
   }
 
@@ -1758,6 +1761,22 @@ export default function SearchPage() {
         // "primer-uds 55". A recognised field restricts the search to it; the trailing
         // number is the id. A bare "1019" searches the dropdown's field(s) as before.
         const raw = idInput.trim();
+        // Roman IDNAME ("t04_129", "261p72x68y60_2" = <tile>_<n>): find it by tile + per-tile number.
+        const nm = IS_ROMAN ? raw.match(/^([a-z0-9]+)_(\d+)$/i) : null;
+        if (nm && !avail.some(f => f.prefix.toLowerCase() === nm[1].toLowerCase() || f.field.toLowerCase() === nm[1].toLowerCase())) {
+          const want = raw.toLowerCase();
+          const matches: { fc: typeof SEARCH_FIELDS[0]; idx: Awaited<ReturnType<typeof loadField>>["idx"]; i: number }[] = [];
+          beginProgress(fields.length);
+          for (const fc of fields) {
+            const { idx } = await loadFieldTracked(fc);
+            const tl = idx.tile ?? [];
+            for (let i = 0; i < idx.id.length; i++)
+              if (romanIdName(idx.id[i], tl[i]) === want) matches.push({ fc, idx, i });
+          }
+          if (matches.length === 0) { setStatus("notfound"); setMatchSummary(`No source named ${raw}.`); return; }
+          await showMatchTable(matches, t => `${t.toLocaleString()} match${t === 1 ? "" : "es"} for ${raw}`);
+          return;
+        }
         let idFields = fields;
         let idStr = raw;
         const pm = raw.match(/^(.+?)[\s_-]+(\d+)$/);
@@ -2590,6 +2609,7 @@ export default function SearchPage() {
                     <td style={{ padding: "7px 14px", color: "var(--accent)" }}>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                         {r.id}
+                        {r.idname && <span style={{ color: "var(--text-muted)", fontSize: "0.72rem" }}>{r.idname}</span>}
                         <LabelQuick field={r.fc.field} id={r.id} canAdd={labelAdd} email={session?.user.email ?? null} compact />
                       </span>
                     </td>
@@ -2652,6 +2672,7 @@ function magOr(f: unknown): string {
 const DL_COLS: { key: string; label: string; get: (s: SourceResult) => unknown }[] = [
   { key: "ID",        label: "ID",       get: s => s.row["ID"] },
   { key: "field",     label: "field",    get: s => s.field },
+  ...(IS_ROMAN ? [{ key: "IDNAME", label: "idname", get: (s: SourceResult) => idNameOf(s) }] : []),
   { key: "RA",        label: "RA",       get: s => s.row["RA"] },
   { key: "DEC",       label: "DEC",      get: s => s.row["DEC"] },
   { key: "X",         label: "x",        get: s => s.row["X"] },

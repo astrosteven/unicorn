@@ -13,7 +13,7 @@ import dynamic from "next/dynamic";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, type Inspection, type InspectDecision } from "@/lib/supabase";
 import {
-  SEARCH_FIELDS, CARD_STAMP_BANDS, loadField, loadDb, fetchObject, cachedIndex, SEDPlot, PZPlot, ResultCard, clearInspectCaches, canAddLabels,
+  SEARCH_FIELDS, CARD_STAMP_BANDS, idNameOf, loadField, loadDb, fetchObject, cachedIndex, SEDPlot, PZPlot, ResultCard, clearInspectCaches, canAddLabels,
   type SourceResult, type FieldConfig, type FieldIndex,
 } from "@/app/data/_card/objectCard";
 import { LabelQuick, useLabelsTick } from "@/app/data/_card/LabelControls";
@@ -655,6 +655,7 @@ export function InspectCard({ src }: { src: SourceResult }) {
               canAdd={canAddLabels(role)} email={session?.user.email ?? null} />
           </span>
           <b style={{ color: "var(--accent)" }}>ID {src.row["ID"]}</b>
+          {idNameOf(src) && <span style={{ color: "var(--text-muted)" }}> ({idNameOf(src)})</span>}
           <span style={{ color: "var(--text-muted)" }}> · {src.field} · tier{src.row["DEPTHTIER"] ?? "—"}</span>
           <span style={{ color: "var(--text)" }}> · z_a={za.toFixed(2)}</span>
           {src.mabs != null && <span style={{ color: "var(--text-muted)" }}> · M_UV={src.mabs.toFixed(2)}</span>}

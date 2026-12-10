@@ -6,7 +6,7 @@ import { BASE_PATH, IS_SPAM, IS_ROMAN, SIDE, SITE_FIELDS } from "@/lib/site";
 // so a source looks identical however you reach it. Extracted verbatim from the
 // original app/data/search/page.tsx — behavior is unchanged.
 import { fieldReleaseVersion } from "@/lib/catalogVersion";
-import { ROMAN_FIELDS, ROMAN_BANDS, romanDir, bandWaveFromName } from "@/lib/romanFields";
+import { ROMAN_FIELDS, ROMAN_BANDS, romanDir, bandWaveFromName, romanIdName } from "@/lib/romanFields";
 import { placeUserLabel, matchNearest } from "@/lib/labelMatch";
 import { useState, useEffect, type ReactNode, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
@@ -67,6 +67,13 @@ const ACS_FILTERS  = new Set(["F435W","F475W","F606W","F775W","F814W","F850L"]);
 const MEDIUM_FILTERS = new Set(
   Object.keys(FILTER_WAVES).filter(f => f.endsWith("M") || f.endsWith("N"))
 );
+
+/** IDNAME for a Roman source (null on JWST fields). */
+const ROMAN_FIELD_SET = new Set(ROMAN_FIELDS.map(f => f.field));
+export function idNameOf(src: { field?: string; row: Record<string, any> }): string | null {
+  if (!src.field || !ROMAN_FIELD_SET.has(src.field)) return null;
+  return romanIdName(src.row["ID"], src.row["TILE"], src.row["IDNAME"]);
+}
 
 export interface SourceResult {
   field: string;
@@ -993,10 +1000,12 @@ export function SEDPlot({ src }: { src: SourceResult }) {
 
   // Collect detections and upper limits
   const points: { wav: number; flux: number; err: number; isACS: boolean; isMedium: boolean; isUL: boolean }[] = [];
+  const noData: string[] = [];
   for (const [filt, wav] of Object.entries(FILTER_WAVES)) {
     const f = src.row[`FLUX_${filt}`];
     const e = src.row[`FLUXERR_${filt}`];
-    if (f === undefined || e === undefined || e > 1e6) continue;
+    if (f === undefined || e === undefined) continue;
+    if (e > 1e6) { noData.push(filt); continue; }   // no-coverage sentinel (flux −1e−4, err 1e12): "no data", not a limit
     points.push({ wav, flux: f, err: e, isACS: ACS_FILTERS.has(filt), isMedium: MEDIUM_FILTERS.has(filt), isUL: f / e < 1 });
   }
 
@@ -1108,13 +1117,13 @@ export function SEDPlot({ src }: { src: SourceResult }) {
           z = {zaVal.toFixed(2)}
         </text>
       </svg>
-      <SEDLegend hasLowz={!!lowzPoly} />
+      <SEDLegend hasLowz={!!lowzPoly} noData={noData} />
     </div>
   );
 }
 
 // Legend explaining the SED markers.
-function SEDLegend({ hasLowz }: { hasLowz: boolean }) {
+function SEDLegend({ hasLowz, noData = [] }: { hasLowz: boolean; noData?: string[] }) {
   const item = (glyph: ReactNode, label: string) => (
     <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
       <svg width={18} height={14} style={{ overflow: "visible" }}>{glyph}</svg>{label}
@@ -1126,12 +1135,13 @@ function SEDLegend({ hasLowz }: { hasLowz: boolean }) {
       fontSize: "0.72rem", color: "var(--text-muted)", fontFamily: "'Space Mono', monospace",
     }}>
       {item(<circle cx={8} cy={7} r={5.5} fill={HST_COLOR} />, "HST wide")}
-      {item(<circle cx={8} cy={7} r={5.5} fill={JWST_COLOR} />, "JWST wide")}
+      {item(<circle cx={8} cy={7} r={5.5} fill={JWST_COLOR} />, IS_ROMAN ? "Roman WFI" : "JWST wide")}
       {item(<circle cx={8} cy={7} r={3} fill={JWST_COLOR} />, "medium / narrow")}
       {item(<g><line x1={0} x2={18} y1={7} y2={7} stroke={MODEL_COLOR} strokeWidth={1.8}/></g>, "best-fit model")}
       {hasLowz && item(<g><line x1={0} x2={18} y1={7} y2={7} stroke={LOWZ_COLOR} strokeWidth={1.6} strokeDasharray="4,3"/></g>, "low-z (z<7)")}
       {item(<rect x={4} y={2} width={10} height={10} fill="none" stroke={MODEL_COLOR} strokeWidth={1.6} />, "model flux")}
       {item(<g><line x1={9} x2={9} y1={0} y2={9} stroke={JWST_COLOR} strokeWidth={1.4} /><path d="M5,6 L9,13 L13,6 Z" fill={JWST_COLOR} /></g>, "3σ upper limit")}
+      {noData.length > 0 && <span title="No coverage at this position (catalog flux −1e−4, error 1e12) — not a non-detection">no data: {noData.join(", ")}</span>}
     </div>
   );
 }
@@ -1307,6 +1317,9 @@ export function ResultCard({ src }: { src: SourceResult }) {
           <span className="mono" style={{ fontSize: "1rem", fontWeight: 700, color: "var(--accent)" }}>
             ID {src.row["ID"]}
           </span>
+          {idNameOf(src) && (
+            <span className="mono" style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginLeft: "8px" }}>{idNameOf(src)}</span>
+          )}
           <span className="mono" style={{
             marginLeft: "12px", fontSize: "0.72rem",
             background: "var(--accent-dim)", color: "var(--accent2)",
@@ -1438,6 +1451,7 @@ export function ResultCard({ src }: { src: SourceResult }) {
             ["Field",  src.field],
             ...(src.row["TILE"] ? [["Tile", String(src.row["TILE"])]] : []),
             ["ID",     String(src.row["ID"])],
+            ...(idNameOf(src) ? [["IDNAME", idNameOf(src)!]] : []),
             ["RA",     src.row["RA"] != null ? Number(src.row["RA"]).toFixed(6) : "—"],
             ["Dec",    src.row["DEC"] != null ? Number(src.row["DEC"]).toFixed(6) : "—"],
             ["z_a",    za.toFixed(3)],

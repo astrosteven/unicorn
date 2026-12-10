@@ -49,3 +49,12 @@ export const bandWaveFromName = (b: string): number => {
 /** Union of all live Roman fields' bands (upper case), in wavelength order. */
 export const ROMAN_BANDS: string[] = [...new Set(ROMAN_FIELDS.flatMap(f => f.bands.map(b => b.toUpperCase())))]
   .sort((a, b) => bandWaveFromName(a) - bandWaveFromName(b));
+
+/** Roman object name (IDNAME) — "<tile>_<n>": the catalog's IDNAME when the index/card carries one,
+ *  else derived from the tile + stable ID (ID = tile-block × 1e6 + per-tile number; 4000129 on T04 → t04_129). */
+export function romanIdName(id: unknown, tile: unknown, idname?: unknown): string | null {
+  if (typeof idname === "string" && idname.trim()) return idname.trim();
+  const n = Number(id);
+  if (!Number.isFinite(n) || typeof tile !== "string" || !tile.trim()) return null;
+  return `${tile.trim().toLowerCase()}_${n % 1_000_000}`;
+}
