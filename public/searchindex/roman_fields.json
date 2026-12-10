@@ -109,8 +109,69 @@
     "nep_cards_696716.idx.json",
     "nep_cards_696717.idx.json"
    ]
+  },
+  {
+   "field": "CAR905",
+   "prefix": "car905",
+   "title": "CAR-905 \u2014 eight-band WFI field",
+   "description": "Roman commissioning data (CAR-905.2, program 1093) in all eight WFI imaging bands, reduced from L2 with cfpipe on the Roman sky-cell grid.",
+   "program": "CAR-905.2 (1093)",
+   "order": 2,
+   "version": "0.1",
+   "side": "roman",
+   "status": "live",
+   "published": "2026-12-10T13:22:13Z",
+   "nobj": 5130,
+   "area_arcmin2": 18.11,
+   "area_note": "selectable area, tile overlaps counted once",
+   "tiles": [
+    "256p34x51y34"
+   ],
+   "ntiles": 1,
+   "bands": [
+    "F062W",
+    "F087W",
+    "F106W",
+    "F129W",
+    "F146W",
+    "F158W",
+    "F184W",
+    "F213W"
+   ],
+   "rgb": [
+    "F184W",
+    "F129W",
+    "F087W"
+   ],
+   "pixscale_arcsec": 0.055,
+   "id_scheme": "roman-stable (ID + IDNAME)",
+   "searchindex": {
+    "search": "/searchindex/car905_search_v0.1.json.gz",
+    "filters": "/searchindex/car905_filters_v0.1.json.gz",
+    "intpz": "/searchindex/car905_intpz_v0.1.json.gz",
+    "zgrid": "/searchindex/car905_zgrid_v0.1.json"
+   },
+   "corral": {
+    "catalog": "https://web.corral.tacc.utexas.edu/unicorn/Roman/Catalogs/CAR905/Merged/v0.1",
+    "web": "https://web.corral.tacc.utexas.edu/unicorn/Roman/Catalogs/CAR905/Merged/v0.1/web",
+    "cards": "https://web.corral.tacc.utexas.edu/unicorn/Roman/Catalogs/CAR905/Merged/v0.1/web/cards",
+    "fitsgl": "https://web.corral.tacc.utexas.edu/unicorn/Roman/fitsgl/car905/fitsgl.json"
+   },
+   "r2": {
+    "cards": "https://unicorn-r2.unicorn-astro.workers.dev/Roman/Catalogs/CAR905/Merged/v0.1/web/cards",
+    "fitsgl": "https://unicorn-r2.unicorn-astro.workers.dev/Roman/fitsgl/car905/fitsgl.json"
+   },
+   "card_index_files": [
+    "car905_cards_513400.idx.json",
+    "car905_cards_513401.idx.json",
+    "car905_cards_513402.idx.json",
+    "car905_cards_513403.idx.json",
+    "car905_cards_513404.idx.json",
+    "car905_cards_513405.idx.json",
+    "car905_cards_513406.idx.json"
+   ]
   }
  ],
- "updated": "2026-12-10T13:22:10Z",
+ "updated": "2026-12-10T13:22:13Z",
  "note": "Written by the Roman publish script (roman_publish/publish_roman.sh); the site should read this, not hard-code fields."
 }
