@@ -182,7 +182,7 @@ function neededIntPz(query: string): string[] {
 
 // Columns the results table always shows; other queried columns are added dynamically.
 // Header (and sort key) of the fixed red-reference-band column: m₄₄₄ on JWST, m₁₈₄ on Roman.
-const M_RED_HDR = IS_ROMAN ? "m₁₈₄" : "m₄₄₄";
+const M_RED_HDR = IS_ROMAN ? "m_red" : "m₄₄₄";   // Roman: F184W, or F213W in a field without F184W
 const TABLE_FIXED_COLS = new Set(["id", "za", "m444", "zspec", "selected"]);
 const TABLE_CAP = 500;   // rows rendered in the results table (full set is retained separately)
 // Which queryable columns a query references (as whole words), minus the fixed ones —
@@ -2278,7 +2278,7 @@ export default function SearchPage() {
               value={queryInput}
               onChange={e => setQueryInput(e.target.value)}
               onKeyDown={e => e.key === "Enter" && doSearch()}
-              placeholder={IS_ROMAN ? "za > 6 and m184 < 26" : "za > 9 and m444 < 28"}
+              placeholder={IS_ROMAN ? "za > 6 and m158 < 26" : "za > 9 and m444 < 28"}
               style={{
                 width: "100%", background: "var(--bg)", border: "1px solid var(--border-bright)",
                 borderRadius: "4px", padding: "10px 12px", color: "var(--text)",
@@ -2322,7 +2322,7 @@ export default function SearchPage() {
                   ["int_zgt1 … int_zgt15", "integrated P(z > n), up to z=35 — e.g. int_zgt10 = P(z>10)"],
                   ["int_cen", "P(z) within ±0.15(1+za) of the best-fit za (peakiness / confidence)"],
                   ["int_zgtza_2", "integrated P(z > za−2) — probability at or above the best fit"],
-                  IS_ROMAN ? ["m158 / m184", "AB mag, F158W / F184W (Kron) — the Roman reference bands"] : ["m277 / m444", "AB mag, F277W / F444W (Kron)"],
+                  IS_ROMAN ? ["m158 / mred", "AB mag (Kron): F158W / the red reference band — F184W, or F213W in a field without F184W (A3128). m184, m213, m062 … = that band (same as mag_f184w …)"] : ["m277 / m444", "AB mag, F277W / F444W (Kron)"],
                   ["mabs", "absolute UV magnitude M_UV (rest 1500 Å)"],
                   ["m1500 / m1300", "apparent AB mag at rest 1500 / 1300 Å"],
                   ["beta", "rest-UV continuum slope β"],

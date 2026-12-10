@@ -75,7 +75,7 @@ import { supabase } from "@/lib/supabase";
 import { measureAperture, abMagFromNJy, type PhotometryResult } from "@/lib/photometry";
 import PhotometryPanel, { type MeasuredAperture, type PickedCatalog } from "./PhotometryPanel";
 import { catalogBandsFromFilters } from "./PhotometrySED";
-import { FILTER_WAVES, REF_BANDS } from "@/app/data/_card/objectCard";
+import { FILTER_WAVES, refBandsFor } from "@/app/data/_card/objectCard";
 import { makePredicate } from "@/app/data/search/page";   // reuse the Search query language on the map
 
 type LoadState = "loading" | "ready" | "error";
@@ -1308,8 +1308,9 @@ export default function MapViewer({
     if (!idx || !magRangeActive) { setMagCol(null); return; }
     let cancelled = false;
     // Index reference-band columns: m277/m444 hold F277W/F444W (JWST) or F158W/F184W (Roman).
-    if (magBand === REF_BANDS.mid.toUpperCase() && idx.m277) { setMagCol(idx.m277); return; }
-    if (magBand === REF_BANDS.red.toUpperCase() && idx.m444) { setMagCol(idx.m444); return; }
+    const rb = refBandsFor(field?.field);   // Roman red band is per field (F184W, or F213W if absent)
+    if (magBand === rb.mid.toUpperCase() && idx.m277) { setMagCol(idx.m277); return; }
+    if (magBand === rb.red.toUpperCase() && idx.m444) { setMagCol(idx.m444); return; }
     (async () => {
       const fx = await loadFilters(field);
       if (cancelled || !fx) { setMagCol(null); return; }

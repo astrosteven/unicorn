@@ -329,10 +329,24 @@ export const SEARCH_FIELDS = ALL_SEARCH_FIELDS.filter(f =>
 // column names m277/m444 for both; the Roman side labels them m158/m184 and accepts those names in
 // queries (see refAlias()).
 export const REF_BANDS = IS_ROMAN ? { mid: "f158w", red: "f184w" } : { mid: "f277w", red: "f444w" };
-export const REF_LABEL = IS_ROMAN ? { m277: "m158", m444: "m184" } : { m277: "m277", m444: "m444" };
-/** Roman side: rewrite m158/m184 to the index's m277/m444. */
+/** Per-field reference bands. JWST: F277W/F444W. Roman: F158W / F184W, with F213W as the red band for a
+ *  field that has no F184W (e.g. A3128) — from the field's manifest band list. */
+export function refBandsFor(field?: string | null): { mid: string; red: string } {
+  if (!IS_ROMAN) return REF_BANDS;
+  const f = ROMAN_FIELDS.find(x => x.field === field);
+  const has = (b: string) => !f || f.bands.map(x => x.toLowerCase()).includes(b);
+  return { mid: "f158w", red: has("f184w") ? "f184w" : "f213w" };
+}
+/** "184" → "₁₈₄" for labels. */
+export const subDigits = (s: string) => s.replace(/\d/g, d => "₀₁₂₃₄₅₆₇₈₉"[+d]);
+// Index columns m277/m444 = the mid/red reference-band mags. On Roman the red one is per field (F184W or
+// F213W), so it is called m_red there ("mred" in queries); m184/m213 in a query mean the real band.
+export const REF_LABEL = IS_ROMAN ? { m277: "m158", m444: "m_red" } : { m277: "m277", m444: "m444" };
+/** Roman side: rewrite m158 / mred to the index's m277 / m444, and m184 / m213 (etc.) to that real band. */
 export function refAlias(q: string): string {
-  return IS_ROMAN ? q.replace(/\bm158\b/gi, "m277").replace(/\bm184\b/gi, "m444") : q;
+  if (!IS_ROMAN) return q;
+  return q.replace(/\bm158\b/gi, "m277").replace(/\bm_?red\b/gi, "m444")
+          .replace(/\bm(062|087|106|129|146|184|213)\b/gi, (_, n) => `mag_f${n}w`);
 }
 
 export type FieldConfig = typeof SEARCH_FIELDS[0];
@@ -445,7 +459,8 @@ export async function loadField(fc: FieldConfig): Promise<{ idx: FieldIndex; zg:
         return f.map((v, i) => (v != null && v > 0 && !(e?.[i] != null && e[i]! >= 1e9))
           ? Math.round((31.4 - 2.5 * Math.log10(v)) * 1000) / 1000 : null);
       };
-      idx.m277 = mag(REF_BANDS.mid); idx.m444 = mag(REF_BANDS.red);
+      const rb = refBandsFor(fc.field);
+      idx.m277 = mag(rb.mid); idx.m444 = mag(rb.red);
     }
     // Apply the visual-inspection override (removes from the SELECTED sample) before
     // caching, so the whole site — search `selected`, map colour, ★ badge, inspector —
@@ -1253,8 +1268,9 @@ export function ResultCard({ src }: { src: SourceResult }) {
   const za = pz["ZA"] ?? 0;
   const zl68 = pz["ZL68"] ?? 0;
   const zu68 = pz["ZU68"] ?? 0;
-  // Reference bands: F277W/F444W on JWST, F158W/F184W on Roman (REF_BANDS).
-  const MID = REF_BANDS.mid.toUpperCase(), RED = REF_BANDS.red.toUpperCase();
+  // Reference bands: F277W/F444W on JWST, F158W/F184W on Roman (F213W where a field has no F184W).
+  const rb = refBandsFor(src.field);
+  const MID = rb.mid.toUpperCase(), RED = rb.red.toUpperCase();
   const f277 = src.row[`FLUX_${MID}`] ?? 0;
   const f444 = src.row[`FLUX_${RED}`] ?? 0;
   const rh277 = src.row[`RH_${MID}`] ?? 0;
@@ -1458,7 +1474,7 @@ export function ResultCard({ src }: { src: SourceResult }) {
             ["68% CI", `${zl68.toFixed(2)}–${zu68.toFixed(2)}`],
             ["Δχ²",   src.dchi2 != null ? src.dchi2.toFixed(1) : "—"],
             [IS_ROMAN ? "m₁₅₈" : "m₂₇₇",  flux2mag(f277)],
-            [IS_ROMAN ? "m₁₈₄" : "m₄₄₄",  flux2mag(f444)],
+            [IS_ROMAN ? `m${subDigits(RED.slice(1, 4))}` : "m₄₄₄",  flux2mag(f444)],
             ["M_UV",   src.mabs != null ? src.mabs.toFixed(2) : "—"],
             ["β",      src.beta != null ? src.beta.toFixed(2) : "—"],
             // Dense-Basis physical properties (log10; z_DB = DB photo-z vs fiducial z_a)
@@ -1467,7 +1483,7 @@ export function ResultCard({ src }: { src: SourceResult }) {
             ["log SFR₁₀₀", src.db?.sfr100 != null ? Number(src.db?.sfr100).toFixed(2) : "—"],
             ["z_DB",       src.db?.z      != null ? Number(src.db?.z).toFixed(2)      : "—"],
             [IS_ROMAN ? "rh,158" : "rh,277", rh277 > 0 ? `${rh277.toFixed(2)}px` : "—"],
-            [IS_ROMAN ? "rh,184" : "rh,444", rh444 > 0 ? `${rh444.toFixed(2)}px` : "—"],
+            [IS_ROMAN ? `rh,${RED.slice(1, 4)}` : "rh,444", rh444 > 0 ? `${rh444.toFixed(2)}px` : "—"],
           ].map(([label, val]) => (
             <div key={label}>
               <div className="mono" style={{ fontSize: "0.6rem", color: "var(--text-dim)", letterSpacing: "0.04em", marginBottom: "2px" }}>{label}</div>
