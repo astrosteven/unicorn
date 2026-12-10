@@ -28,10 +28,16 @@ function FieldCard({ f }: { f: RomanField }) {
         <div>Pixels&nbsp;&nbsp;{f.pixscale_arcsec ?? 0.055}″ sky-cell grid</div>
         {nCells > 0 && <div>Tiles&nbsp;&nbsp;&nbsp;{nCells} sky cell{nCells === 1 ? "" : "s"} ({f.tiles!.join(", ")})</div>}
       </div>
-      <Link href={`/roman/search?field=${encodeURIComponent(f.field)}`} className="mono" style={{
-        display: "inline-block", marginTop: "1.1rem", padding: "8px 16px", borderRadius: 6, textDecoration: "none",
-        fontSize: "0.8rem", fontWeight: 700, color: "#140d24", background: ROMAN_PURPLE,
-      }}>Search {short} →</Link>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: "1.1rem" }}>
+        <Link href={`/roman/search?field=${encodeURIComponent(f.field)}`} className="mono" style={{
+          display: "inline-block", padding: "8px 16px", borderRadius: 6, textDecoration: "none",
+          fontSize: "0.8rem", fontWeight: 700, color: "#140d24", background: ROMAN_PURPLE, border: `1px solid ${ROMAN_PURPLE}`,
+        }}>Search {short} →</Link>
+        <Link href={`/roman/map?field=${encodeURIComponent(f.field)}`} className="mono" style={{
+          display: "inline-block", padding: "8px 16px", borderRadius: 6, textDecoration: "none",
+          fontSize: "0.8rem", fontWeight: 700, color: ROMAN_PURPLE, background: "transparent", border: `1px solid ${ROMAN_PURPLE}`,
+        }}>Explore {short} →</Link>
+      </div>
     </div>
   );
 }
