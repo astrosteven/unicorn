@@ -21,6 +21,7 @@ import { InspectCard, INSPECT_STAMP_BANDS } from "@/app/data/inspect/page";
 import { precacheStamp } from "@/lib/fitsglStamp";
 import { FITSGL_BASE } from "@/app/data/_card/FitsglCutout";
 import { BASE_PATH, sidePath } from "@/lib/site";
+import { SplitHandle, useSplitWidth } from "@/app/data/SplitHandle";
 
 type Row = {
   field: string; id: number; decision: InspectDecision; notes: string;
@@ -177,6 +178,7 @@ function Inner() {
   const [xmText, setXmText] = useState("");
   const [xmRadius, setXmRadius] = useState("0.5");
   const [xmOpen, setXmOpen] = useState(false);
+  const [tableW, setTableW, resetTableW] = useSplitWidth("unicorn_qinspect_table_w", 420);
   const [xm, setXm] = useState<XmResult | null>(null);
   const [xmFilter, setXmFilter] = useState<"all" | "in" | "out">("all");
   const [xlateNote, setXlateNote] = useState<string | null>(null);   // cross-release id translation summary
@@ -556,7 +558,7 @@ function Inner() {
   const fmt = (v: number | null, d = 2) => v == null ? "—" : v.toFixed(d);
 
   return (
-    <main style={{ padding: "1.5rem 2rem", maxWidth: "1400px", margin: "0 auto" }}>
+    <main style={{ padding: "1.5rem 14px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "10px", marginBottom: "4px" }}>
         <h1 className="page-title" style={{ fontSize: "1.5rem", color: "var(--text)" }}>{query?.name ?? "…"}</h1>
         <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-dim)" }}>
@@ -647,7 +649,7 @@ function Inner() {
         )}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(320px, 420px) 1fr", gap: "1rem", alignItems: "start" }}>
+      <div style={{ display: "grid", gridTemplateColumns: `${tableW}px 14px minmax(0, 1fr)`, gap: "0.4rem", alignItems: "start" }}>
         {/* sortable queue table */}
         <div className="card" style={{ padding: 0, maxHeight: "calc(100vh - 170px)", overflow: "auto", position: "sticky", top: "84px" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Space Mono', monospace", fontSize: "0.72rem" }}>
@@ -699,6 +701,8 @@ function Inner() {
             </tbody>
           </table>
         </div>
+
+        <SplitHandle width={tableW} onChange={setTableW} onReset={resetTableW} height="calc(100vh - 170px)" />
 
         {/* card + decision bar */}
         <div style={{ minWidth: 0 }}>

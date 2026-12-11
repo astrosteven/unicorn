@@ -24,6 +24,7 @@ import { LiveStampMontage } from "@/app/data/inspect/LiveStampMontage";
 // On-the-fly WebGL color cutout (client-only), same as the card uses.
 import { FITSGL_BASE } from "@/app/data/_card/FitsglCutout";
 import { BASE_PATH, sidePath } from "@/lib/site";
+import { SplitHandle, useSplitWidth } from "@/app/data/SplitHandle";
 const FitsglCutout = dynamic(() => import("@/app/data/_card/FitsglCutout").then(m => m.FitsglCutout), { ssr: false });
 // Inspection color cutout: 1.5" on a side, stretched hard (bring up faint flux) so it
 // works as a quick "is this real?" check. Tunable.
@@ -148,6 +149,7 @@ function Inspector({ email }: { email: string }) {
   const [fieldSel, setFieldSel] = useState<string>("all");
   const [rows, setRows] = useState<QueueRow[] | null>(null);
   const [loadErr, setLoadErr] = useState("");
+  const [tableW, setTableW, resetTableW] = useSplitWidth("unicorn_inspect_table_w", 460);
   const [minZa, setMinZa] = useState(7);
   const [selectedOnly, setSelectedOnly] = useState(true);   // only inspect selected=1 objects
   const [showRemoved, setShowRemoved] = useState(false);    // also re-include items removed FROM the selected sample
@@ -433,7 +435,7 @@ function Inspector({ email }: { email: string }) {
   };
 
   return (
-    <main style={{ padding: "1.25rem clamp(1rem, 3vw, 2rem)", maxWidth: "1500px", margin: "0 auto" }}>
+    <main style={{ padding: "1.25rem 14px" }}>
       {/* Header + toolbar */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "0.9rem" }}>
         <div>
@@ -505,7 +507,7 @@ function Inspector({ email }: { email: string }) {
       {loadErr && <div className="mono" style={{ color: "var(--red)", fontSize: "0.78rem", marginBottom: "0.8rem" }}>{loadErr}</div>}
 
       {/* Two panes */}
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(320px, 460px) 1fr", gap: "1.25rem", alignItems: "start" }}>
+      <div style={{ display: "grid", gridTemplateColumns: `${tableW}px 14px minmax(0, 1fr)`, gap: "0.4rem", alignItems: "start" }}>
         {/* LEFT: queue table */}
         <div className="card" style={{ padding: 0, maxHeight: "calc(100vh - 220px)", overflow: "auto", position: "sticky", top: "84px" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Space Mono', monospace", fontSize: "0.72rem" }}>
@@ -549,6 +551,8 @@ function Inspector({ email }: { email: string }) {
             </tbody>
           </table>
         </div>
+
+        <SplitHandle width={tableW} onChange={setTableW} onReset={resetTableW} height="calc(100vh - 220px)" />
 
         {/* RIGHT: decision bar + selected object's card */}
         <div style={{ minWidth: 0 }}>
