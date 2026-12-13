@@ -227,6 +227,17 @@ export default function MapPage() {
     queueTopField(mapQueueRef.current ?? { label: "", ts: 0, objects: [] }) ?? initialField();
 
   const [activeField, setActiveField] = useState<FieldConfig>(initialActive);
+  // An in-site <Link> to /…/map?field=X renders the page before the URL is committed, so
+  // initialField() can't see ?field= then (it fell back to the first field — e.g. NEP for
+  // "Explore A3128"). Re-read it once after mount; a queue/raw handoff still takes priority.
+  useEffect(() => {
+    if (rawRef.current || mapQueueRef.current) return;
+    const want = new URLSearchParams(window.location.search).get("field");
+    if (!want) return;
+    const fc = FITSGL_FIELDS.find(x => x.field === want || x.prefix === want.toLowerCase());
+    if (fc) setActiveField(cur => (cur.field === fc.field ? cur : fc));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Only honour the queue while the user hasn't cleared it via "show all".
   const [queueOn, setQueueOn] = useState<boolean>(() => mapQueueRef.current != null);
   // The queued id set for the ACTIVE field — MapViewer filters its overlay to just these.
