@@ -89,6 +89,11 @@ function UnicornDataLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (session && !visitLogged.current) { visitLogged.current = true; logUsage("visit"); }
   }, [session]);
+  // One "page" event per route opened (client-side tab changes included; query-string changes not).
+  const lastPageLogged = useRef<string | null>(null);
+  useEffect(() => {
+    if (session && pathname && lastPageLogged.current !== pathname) { lastPageLogged.current = pathname; logUsage("page", { path: pathname }); }
+  }, [session, pathname]);
 
   // Not logged in and on a gated route → send to the sign-in / register page.
   // (Public routes render for anon with no redirect.)

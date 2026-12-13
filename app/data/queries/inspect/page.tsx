@@ -9,6 +9,7 @@
 // queue table (like the default inspector), and CSV export of the decisions.
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { logUsage } from "@/lib/usage";
 import { useSearchParams } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, type SavedQuery, type InspectDecision, type QueryMember } from "@/lib/supabase";
@@ -400,6 +401,7 @@ function Inner() {
     pendingRef.current.delete(key);
     if (error) { console.error("query_inspection save failed:", error.message); setSaveErr(`not saved: ${error.message}`); return; }
     setSaveErr("");
+    if (patch.decision !== undefined) logUsage("query_inspect", { decision: patch.decision });
     const st = (data ?? {}) as Partial<DecRow>;
     const me = session.user.email ?? null, now = new Date().toISOString();
     setRows(rs => rs?.map(r => rowKey(r) !== key ? r : {

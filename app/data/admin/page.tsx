@@ -21,7 +21,45 @@ type Profile = {
   n_events?: number | null;
   last_event_at?: string | null;
   n_inspections?: number | null;
+  // From admin_user_activity2 (supabase/activity_v2.sql).
+  first_name?: string | null;
+  last_name?: string | null;
+  n_7d?: number | null;
+  n_30d?: number | null;
+  active_days_30d?: number | null;
+  by_type?: Record<string, number> | null;
 };
+type UsageEvent = { event: string; meta: Record<string, unknown> | null; created_at: string };
+type SortKey = "default" | "first" | "last_name" | "email" | "role" | "joined" | "last" | "activity";
+
+function lastActiveOf(p: Profile): string | null {
+  const a = p.last_event_at ?? null, b = p.last_sign_in_at ?? null;
+  return a && b ? (a > b ? a : b) : (a ?? b);
+}
+function ago(iso: string): string {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  if (s < 86400 * 60) return `${Math.round(s / 86400)} d ago`;
+  return new Date(iso).toLocaleDateString();
+}
+// Sort comparator per column; empty values always sink to the bottom.
+function cmpRows(key: SortKey, a: Profile, b: Profile): number {
+  const str = (x?: string | null, y?: string | null) => (x || "\uffff").localeCompare(y || "\uffff", undefined, { sensitivity: "base" });
+  switch (key) {
+    case "first": return str(a.first_name, b.first_name) || str(a.last_name, b.last_name);
+    case "last_name": return str(a.last_name, b.last_name) || str(a.first_name, b.first_name);
+    case "email": return str(a.email, b.email);
+    case "role": return (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9);
+    case "joined": return (b.created_at ?? "").localeCompare(a.created_at ?? "");
+    case "last": return (lastActiveOf(b) ?? "").localeCompare(lastActiveOf(a) ?? "");
+    case "activity": return ((b.n_30d ?? b.n_events ?? 0) - (a.n_30d ?? a.n_events ?? 0)) || ((b.n_events ?? 0) - (a.n_events ?? 0));
+    default: {
+      const ra = ROLE_ORDER[a.role] ?? 9, rb = ROLE_ORDER[b.role] ?? 9;
+      return ra !== rb ? ra - rb : (b.created_at ?? "").localeCompare(a.created_at ?? "");
+    }
+  }
+}
 
 // pending first, then the rest by newest-registered.
 const ROLE_ORDER: Record<string, number> = { pending: 0, general: 1, key: 2, admin: 3 };
@@ -32,12 +70,27 @@ export default function AdminPage() {
   const [err, setErr]   = useState("");
   const [busy, setBusy] = useState<string | null>(null); // user_id currently updating
   const [openJust, setOpenJust] = useState<Set<string>>(new Set()); // rows with justification expanded
-  const toggleJust = (id: string) => setOpenJust(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggleSet = (set: React.Dispatch<React.SetStateAction<Set<string>>>, id: string) =>
+    set(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const [openAct, setOpenAct] = useState<Set<string>>(new Set());   // rows with activity detail expanded
+  const [userEvents, setUserEvents] = useState<Record<string, UsageEvent[] | "error" | undefined>>({});
+  const toggleAct = (id: string) => {
+    toggleSet(setOpenAct, id);
+    if (userEvents[id] === undefined)
+      supabase.rpc("admin_user_events", { target: id, lim: 100 }).then(r =>
+        setUserEvents(m => ({ ...m, [id]: r.error ? "error" : (r.data as UsageEvent[]) })));
+  };
+  // Column sort: click a header to sort by it, again to reverse. "default" = pending first, then newest.
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "default", dir: 1 });
+  const onSort = (key: SortKey) => setSort(s => (s.key === key ? { key, dir: (-s.dir) as 1 | -1 } : { key, dir: 1 }));
+  const [editName, setEditName] = useState<string | null>(null);
+  const [nameErr, setNameErr] = useState("");
+  const [hasActivity2, setHasActivity2] = useState(false);
 
   const [hasActivity, setHasActivity] = useState(false);
   const [hasAccessCol, setHasAccessCol] = useState(true);   // false until access_keys.sql is run
   // Per-day site activity (visits / searches / active users), from admin_daily_activity RPC.
-  type DailyRow = { day: string; n_visits: number; n_searches: number; n_downloads: number; n_active_users: number };
+  type DailyRow = { day: string; n_visits: number; n_searches: number; n_downloads: number; n_active_users: number; n_pages?: number; n_cards?: number; n_events?: number };
   const [daily, setDaily] = useState<DailyRow[] | null>(null);
   // Admin view of ALL users' saved queries (the admin RLS policy lets us read everyone's).
   type UQRow = { id: string; user_id: string; name: string; where_expr: string | null; catalog_version: string; n_results: number | null; created_at: string; email: string; n_inspected: number; shared: string[] };
@@ -45,12 +98,24 @@ export default function AdminPage() {
   const load = useCallback(async () => {
     setErr("");
     // Daily activity rollup (best-effort; null if the RPC isn't installed yet).
-    supabase.rpc("admin_daily_activity", { days: 30 }).then(r => {
+    // v2 (activity_v2.sql) adds a per-event-type breakdown; fall back to the v1 rollup.
+    supabase.rpc("admin_daily_activity2", { days: 30 }).then(async r2 => {
+      if (!r2.error && r2.data) {
+        type D2 = { day: string; by_type: Record<string, number>; n_events: number; n_active_users: number };
+        setDaily((r2.data as D2[]).map(d => ({
+          day: d.day, n_visits: d.by_type.visit ?? 0, n_searches: d.by_type.search ?? 0, n_downloads: d.by_type.download ?? 0,
+          n_pages: d.by_type.page ?? 0, n_cards: d.by_type.card ?? 0, n_events: d.n_events, n_active_users: d.n_active_users,
+        })));
+        return;
+      }
+      const r = await supabase.rpc("admin_daily_activity", { days: 30 });
       setDaily(!r.error && r.data ? (r.data as DailyRow[]) : null);
     }, () => setDaily(null));
     // Prefer the enriched activity rollup (last sign-in + per-user counts); fall back to the plain
     // profiles select if the RPC isn't installed yet (supabase/usage.sql not run).
-    const rpc = await supabase.rpc("admin_user_activity");
+    const rpc2 = await supabase.rpc("admin_user_activity2");
+    const rpc = rpc2.error ? await supabase.rpc("admin_user_activity") : rpc2;
+    setHasActivity2(!rpc2.error);
     let data = rpc.data as Profile[] | null;
     if (!rpc.error && data) { setHasActivity(true); }
     else {
@@ -59,11 +124,7 @@ export default function AdminPage() {
       if (sel.error) { setErr(sel.error.message); return; }
       data = sel.data as Profile[];
     }
-    const sorted = ([...(data ?? [])] as Profile[]).sort((a, b) => {
-      const ra = ROLE_ORDER[a.role] ?? 9, rb = ROLE_ORDER[b.role] ?? 9;
-      if (ra !== rb) return ra - rb;
-      return (b.created_at ?? "").localeCompare(a.created_at ?? "");
-    });
+    const sorted = ([...(data ?? [])] as Profile[]).sort((a, b) => cmpRows("default", a, b));
     // Access keys: read separately (the activity RPC doesn't return them) and merge by user_id.
     const ac = await supabase.from("profiles").select("user_id, access");
     if (ac.error) setHasAccessCol(false);
@@ -114,6 +175,16 @@ export default function AdminPage() {
     load();
   };
 
+  const saveName = async (target: string, first: string, last: string) => {
+    setEditName(null); setNameErr("");
+    const { error } = await supabase.rpc("set_profile_name", { target, first, last });
+    if (error) { setNameErr(`Name not saved: ${error.message}${/function|schema cache/i.test(error.message) ? " — run supabase/activity_v2.sql" : ""}`); return; }
+    const f = first.trim() || null, l = last.trim() || null;
+    setRows(rs => rs?.map(r => r.user_id === target ? { ...r, first_name: f, last_name: l } : r) ?? rs);
+  };
+  const sortedRows = rows ? [...rows].sort((a, b) => sort.dir * cmpRows(sort.key, a, b)) : null;
+  const nCols = 7 + (hasActivity ? 2 : 0) + 1;
+
   // Toggle one access key for a user (admin-only set_access RPC replaces the whole list).
   const toggleKey = async (p: Profile, key: string) => {
     const cur = p.access ?? [...DEFAULT_ACCESS];
@@ -140,7 +211,7 @@ export default function AdminPage() {
   if (role !== "admin") return <Centered>Not authorized.</Centered>;
 
   return (
-    <main style={{ maxWidth: "1040px", margin: "0 auto", padding: "2rem" }}>
+    <main style={{ maxWidth: "1400px", margin: "0 auto", padding: "2rem 14px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem", flexWrap: "wrap", gap: "8px" }}>
         <div>
           <h1 className="page-title" style={{ fontSize: "1.7rem", color: "var(--text)", marginBottom: "2px" }}>
@@ -155,6 +226,30 @@ export default function AdminPage() {
       </div>
 
       {err && <div className="mono" style={{ color: "var(--red)", fontSize: "0.8rem", marginBottom: "1rem" }}>{err}</div>}
+
+      {/* Summary: account totals + how many were active recently (a sign-in or any tracked action). */}
+      {rows && rows.length > 0 && (() => {
+        const now = Date.now(), within = (d: number) => (p: Profile) => {
+          const t = lastActiveOf(p); return !!t && now - new Date(t).getTime() <= d * 86400e3;
+        };
+        const stats: [string, number, string?][] = [
+          ["total users", rows.length],
+          ["active, last 30 days", rows.filter(within(30)).length, "signed in or did anything tracked in the last 30 days"],
+          ["active, last 7 days", rows.filter(within(7)).length],
+          ["joined, last 30 days", rows.filter(p => p.created_at && now - new Date(p.created_at).getTime() <= 30 * 86400e3).length],
+          ["pending requests", rows.filter(p => p.role === "pending").length],
+        ];
+        return (
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "1.25rem" }}>
+            {stats.map(([label, n, title]) => (
+              <div key={label} className="card" title={title} style={{ padding: "0.7rem 1.1rem", minWidth: 150 }}>
+                <div style={{ fontSize: "1.6rem", fontWeight: 700, color: label === "pending requests" && n > 0 ? "var(--accent2)" : "var(--text)", fontVariantNumeric: "tabular-nums", lineHeight: 1.1 }}>{n}</div>
+                <div className="mono" style={{ fontSize: "0.7rem", color: "var(--text-muted)", letterSpacing: "0.04em" }}>{label}</div>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
 
       {/* Daily site activity — visits + searches per day (last 30 days). Hidden until the
           admin_daily_activity RPC is installed (supabase/usage.sql). */}
@@ -181,17 +276,24 @@ export default function AdminPage() {
               <table style={{ borderCollapse: "collapse", fontSize: "0.8rem", fontFamily: "'Space Mono', monospace", minWidth: 480 }}>
                 <thead>
                   <tr style={{ textAlign: "left", color: "var(--text-dim)", fontSize: "0.68rem", letterSpacing: "0.06em" }}>
-                    <th style={th}>DAY</th><th style={th}>VISITS</th><th style={th}>SEARCHES</th><th style={th}>DOWNLOADS</th><th style={th}>USERS</th>
+                    <th style={th}>DAY</th><th style={th}>USERS</th><th style={th}>VISITS</th><th style={th}>SEARCHES</th>
+                    {daily.some(d => d.n_pages != null) && <><th style={th}>PAGES</th><th style={th}>CARDS</th></>}
+                    <th style={th}>DOWNLOADS</th>
+                    {daily.some(d => d.n_events != null) && <th style={th}>ALL ACTIONS</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {daily.map(d => (
                     <tr key={d.day} style={{ borderTop: "1px solid var(--border)" }}>
-                      <td style={{ ...td, color: "var(--text-muted)" }}>{d.day}</td>
-                      <td style={td}>{bar(d.n_visits, maxV, "var(--accent2)")}</td>
-                      <td style={td}>{bar(d.n_searches, maxS, "var(--accent)")}</td>
-                      <td style={{ ...td, fontVariantNumeric: "tabular-nums", color: "var(--text-dim)" }}>{d.n_downloads}</td>
-                      <td style={{ ...td, fontVariantNumeric: "tabular-nums" }}>{d.n_active_users}</td>
+                      <td style={{ ...ctd, color: "var(--text-muted)" }}>{d.day}</td>
+                      <td style={{ ...ctd, fontVariantNumeric: "tabular-nums", fontWeight: 700 }}>{d.n_active_users}</td>
+                      <td style={ctd}>{bar(d.n_visits, maxV, "var(--accent2)")}</td>
+                      <td style={ctd}>{bar(d.n_searches, maxS, "var(--accent)")}</td>
+                      {daily.some(x => x.n_pages != null) && <>
+                        <td style={{ ...ctd, fontVariantNumeric: "tabular-nums" }}>{d.n_pages ?? 0}</td>
+                        <td style={{ ...ctd, fontVariantNumeric: "tabular-nums" }}>{d.n_cards ?? 0}</td></>}
+                      <td style={{ ...ctd, fontVariantNumeric: "tabular-nums", color: "var(--text-dim)" }}>{d.n_downloads}</td>
+                      {daily.some(x => x.n_events != null) && <td style={{ ...ctd, fontVariantNumeric: "tabular-nums", color: "var(--text-muted)" }}>{d.n_events ?? 0}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -205,21 +307,50 @@ export default function AdminPage() {
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
           <thead>
             <tr style={{ textAlign: "left", color: "var(--text-dim)", fontFamily: "'Space Mono', monospace", fontSize: "0.72rem", letterSpacing: "0.08em" }}>
-              <th style={th}>EMAIL</th>
-              <th style={th}>ROLE</th>
+              <SortTh k="first" label="FIRST" sort={sort} onSort={onSort} />
+              <SortTh k="last_name" label="LAST" sort={sort} onSort={onSort} />
+              <SortTh k="email" label="EMAIL" sort={sort} onSort={onSort} />
+              <SortTh k="role" label="ROLE" sort={sort} onSort={onSort} />
               <th style={th} title="What this account sees. JWST all = every JWST collection incl. future ones; Legacy = today's fields; Roman = the Roman side.">ACCESS</th>
               <th style={th}>JUSTIFICATION</th>
-              <th style={th}>REGISTERED</th>
-              {hasActivity && <th style={th}>LAST SIGN-IN</th>}
-              {hasActivity && <th style={th}>ACTIVITY</th>}
+              <SortTh k="joined" label="JOINED" sort={sort} onSort={onSort} />
+              {hasActivity && <SortTh k="last" label="LAST ACTIVE" sort={sort} onSort={onSort} />}
+              {hasActivity && <SortTh k="activity" label="ACTIVITY" sort={sort} onSort={onSort}
+                title={hasActivity2 ? "Tracked actions in the last 7 / 30 days, and days active in the last 30. Click a row's value for the breakdown." : "Tracked actions (all time) · inspections"} />}
               <th style={th}>ACTIONS</th>
             </tr>
           </thead>
           <tbody>
-            {rows?.map(p => { const jOpen = openJust.has(p.user_id); return (
+            {sortedRows?.map(p => {
+              const jOpen = openJust.has(p.user_id);
+              const aOpen = openAct.has(p.user_id);
+              const lastActive = lastActiveOf(p);
+              return (
               <Fragment key={p.user_id}>
               <tr style={{ borderTop: "1px solid var(--border)" }}>
-                <td style={{ ...ctd, whiteSpace: "nowrap" }}>{p.email ?? <span style={{ color: "var(--text-dim)" }}>—</span>}</td>
+                {editName === p.user_id
+                  ? <td colSpan={2} style={{ ...ctd, whiteSpace: "nowrap" }}>
+                      <form style={{ display: "flex", gap: 4 }}
+                        onSubmit={e => { e.preventDefault(); const f = e.currentTarget.elements as unknown as { first: HTMLInputElement; last: HTMLInputElement }; saveName(p.user_id, f.first.value, f.last.value); }}
+                        onKeyDown={e => { if (e.key === "Escape") setEditName(null); }}>
+                        <input name="first" autoFocus defaultValue={p.first_name ?? ""} placeholder="First" style={nameInput} />
+                        <input name="last" defaultValue={p.last_name ?? ""} placeholder="Last" style={nameInput} />
+                        <button type="submit" style={btn("var(--green)")}>save</button>
+                      </form>
+                    </td>
+                  : <>
+                      <td style={{ ...ctd, whiteSpace: "nowrap" }}>
+                        <button onClick={() => setEditName(p.user_id)} title="Click to edit the name" style={nameBtn(!!p.first_name)}>
+                          {p.first_name || (p.last_name ? "—" : "＋ add")}
+                        </button>
+                      </td>
+                      <td style={{ ...ctd, whiteSpace: "nowrap" }}>
+                        <button onClick={() => setEditName(p.user_id)} title="Click to edit the name" style={nameBtn(!!p.last_name)}>
+                          {p.last_name || "—"}
+                        </button>
+                      </td>
+                    </>}
+                <td style={{ ...ctd, whiteSpace: "nowrap", color: "var(--text-muted)" }}>{p.email ?? <span style={{ color: "var(--text-dim)" }}>—</span>}</td>
                 <td style={ctd}><RoleBadge role={p.role} /></td>
                 <td style={{ ...ctd, whiteSpace: "nowrap" }}>
                   {p.role === "admin"
@@ -242,11 +373,11 @@ export default function AdminPage() {
                           })}
                         </div>}
                 </td>
-                <td style={{ ...ctd, maxWidth: "260px", color: "var(--text-muted)" }}>
+                <td style={{ ...ctd, maxWidth: "240px", color: "var(--text-muted)" }}>
                   {p.justification
-                    ? <button onClick={() => toggleJust(p.user_id)} aria-expanded={jOpen}
+                    ? <button onClick={() => toggleSet(setOpenJust, p.user_id)} aria-expanded={jOpen}
                         title={jOpen ? "Hide justification" : "Show full justification"}
-                        style={{ display: "flex", alignItems: "baseline", gap: 6, width: "100%", maxWidth: 260, padding: 0,
+                        style={{ display: "flex", alignItems: "baseline", gap: 6, width: "100%", maxWidth: 240, padding: 0,
                                  background: "none", border: "none", cursor: "pointer", color: "inherit", font: "inherit", textAlign: "left" }}>
                         <span style={{ color: "var(--accent)", fontSize: "0.7rem", flex: "none" }}>{jOpen ? "▾" : "▸"}</span>
                         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
@@ -259,14 +390,23 @@ export default function AdminPage() {
                   {p.created_at ? new Date(p.created_at).toLocaleDateString() : "—"}
                 </td>
                 {hasActivity && (
-                  <td style={{ ...ctd, color: "var(--text-dim)", whiteSpace: "nowrap" }} className="mono">
-                    {p.last_sign_in_at ? new Date(p.last_sign_in_at).toLocaleDateString() : <span style={{ color: "var(--text-dim)" }}>never</span>}
+                  <td style={{ ...ctd, color: "var(--text-dim)", whiteSpace: "nowrap" }} className="mono"
+                    title={`last sign-in ${p.last_sign_in_at ? new Date(p.last_sign_in_at).toLocaleString() : "never"}${p.last_event_at ? ` · last tracked action ${new Date(p.last_event_at).toLocaleString()}` : ""}`}>
+                    {lastActive ? ago(lastActive) : "never"}
                   </td>
                 )}
                 {hasActivity && (
-                  <td style={{ ...ctd, color: "var(--text-muted)", whiteSpace: "nowrap", fontSize: "0.78rem" }} className="mono"
-                    title={p.last_event_at ? `last active ${new Date(p.last_event_at).toLocaleString()}` : "no tracked events yet"}>
-                    {(p.n_events ?? 0)} evt · {(p.n_inspections ?? 0)} insp
+                  <td style={{ ...ctd, whiteSpace: "nowrap", fontSize: "0.78rem" }} className="mono">
+                    <button onClick={() => toggleAct(p.user_id)} aria-expanded={aOpen} disabled={!hasActivity2}
+                      title={hasActivity2 ? "Show this person's activity breakdown" : undefined}
+                      style={{ background: "none", border: "none", padding: 0, font: "inherit", textAlign: "left",
+                               cursor: hasActivity2 ? "pointer" : "default", color: "var(--text-muted)" }}>
+                      {hasActivity2
+                        ? <>{hasActivity2 && <span style={{ color: "var(--accent)", fontSize: "0.7rem" }}>{aOpen ? "▾ " : "▸ "}</span>}
+                            <b style={{ color: (p.n_7d ?? 0) > 0 ? "var(--text)" : "var(--text-dim)" }}>{p.n_7d ?? 0}</b> / {p.n_30d ?? 0}
+                            <span style={{ color: "var(--text-dim)" }}> · {p.active_days_30d ?? 0}d · {p.n_inspections ?? 0} insp</span></>
+                        : <>{(p.n_events ?? 0)} evt · {(p.n_inspections ?? 0)} insp</>}
+                    </button>
                   </td>
                 )}
                 <td style={{ ...ctd, whiteSpace: "nowrap" }}>
@@ -278,24 +418,28 @@ export default function AdminPage() {
                   </div>
                 </td>
               </tr>
-              {jOpen && p.justification && (
+              {(jOpen && p.justification || aOpen) && (
                 <tr>
-                  <td colSpan={hasActivity ? 8 : 6} style={{ ...ctd, paddingTop: 0, paddingBottom: 10 }}>
-                    <div style={{ marginLeft: 4, padding: "8px 12px", borderLeft: "2px solid var(--accent)", color: "var(--text-muted)",
-                                  whiteSpace: "pre-wrap", maxWidth: 900, fontSize: "0.82rem", lineHeight: 1.45 }}>
-                      {p.justification}
-                    </div>
+                  <td colSpan={nCols} style={{ ...ctd, paddingTop: 0, paddingBottom: 10 }}>
+                    {jOpen && p.justification && (
+                      <div style={{ marginLeft: 4, marginBottom: aOpen ? 8 : 0, padding: "8px 12px", borderLeft: "2px solid var(--accent)", color: "var(--text-muted)",
+                                    whiteSpace: "pre-wrap", maxWidth: 900, fontSize: "0.82rem", lineHeight: 1.45 }}>
+                        {p.justification}
+                      </div>
+                    )}
+                    {aOpen && <ActivityDetail p={p} events={userEvents[p.user_id]} />}
                   </td>
                 </tr>
               )}
               </Fragment>
             ); })}
             {rows != null && rows.length === 0 && (
-              <tr><td colSpan={hasActivity ? 8 : 6} style={{ ...td, textAlign: "center", color: "var(--text-muted)", padding: "2rem" }}>No accounts yet.</td></tr>
+              <tr><td colSpan={nCols} style={{ ...td, textAlign: "center", color: "var(--text-muted)", padding: "2rem" }}>No accounts yet.</td></tr>
             )}
           </tbody>
         </table>
       </div>
+      {nameErr && <div className="mono" style={{ color: "var(--red)", fontSize: "0.78rem", marginTop: 6 }}>{nameErr}</div>}
 
       {/* User Queries — admin-only view of everyone's saved queries (debugging). */}
       {uq && uq.length > 0 && (
@@ -375,4 +519,59 @@ function btn(color: string): React.CSSProperties {
     padding: "5px 10px", color, cursor: "pointer",
     fontFamily: "'Space Mono', monospace", fontSize: "0.72rem",
   };
+}
+
+function SortTh({ k, label, sort, onSort, title }: {
+  k: SortKey; label: string; sort: { key: SortKey; dir: 1 | -1 }; onSort: (k: SortKey) => void; title?: string;
+}) {
+  const on = sort.key === k;
+  return (
+    <th style={{ ...th, cursor: "pointer", userSelect: "none", whiteSpace: "nowrap", color: on ? "var(--accent)" : undefined }}
+      onClick={() => onSort(k)} title={title ?? `Sort by ${label.toLowerCase()}`} aria-sort={on ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+      {label}{on ? (sort.dir === 1 ? " ▾" : " ▴") : ""}
+    </th>
+  );
+}
+
+// Human labels for usage_events.event (lib/usage.ts callers).
+const EVENT_LABEL: Record<string, string> = {
+  visit: "visits", page: "pages opened", search: "searches", card: "object cards", download: "downloads",
+  save_query: "queries saved", handoff: "sent to map", query_inspect: "query decisions", upload_raw: "coord uploads",
+};
+function describeEvent(e: UsageEvent): string {
+  const m = e.meta ?? {};
+  switch (e.event) {
+    case "page": return `opened ${String(m.path ?? "")}`;
+    case "search": return `search (${String(m.mode ?? "")}${m.field ? `, ${String(m.field)}` : ""})`;
+    case "card": return `card ${String(m.field ?? "")} ${String(m.id ?? "")}`;
+    case "download": return `download ${String(m.kind ?? "")}${m.file ? ` ${String(m.file)}` : ""}${m.n != null ? ` (${String(m.n)})` : ""}`;
+    case "query_inspect": return `query decision: ${String(m.decision ?? "")}`;
+    default: return e.event;
+  }
+}
+function ActivityDetail({ p, events }: { p: Profile; events: UsageEvent[] | "error" | undefined }) {
+  const types = Object.entries(p.by_type ?? {}).sort((a, b) => b[1] - a[1]);
+  return (
+    <div style={{ marginLeft: 4, padding: "8px 12px", borderLeft: "2px solid var(--accent2)", fontSize: "0.8rem", maxWidth: 900 }}>
+      <div className="mono" style={{ color: "var(--text-muted)", marginBottom: 6 }}>
+        last 30 days: {types.length
+          ? types.map(([k, n]) => <span key={k} style={{ marginRight: 12 }}><b style={{ color: "var(--text)" }}>{n}</b> {EVENT_LABEL[k] ?? k}</span>)
+          : <span style={{ color: "var(--text-dim)" }}>no tracked actions</span>}
+        {(p.n_inspections ?? 0) > 0 && <span> · <b style={{ color: "var(--text)" }}>{p.n_inspections}</b> catalog inspections (all time)</span>}
+      </div>
+      {events === undefined && <div className="mono" style={{ color: "var(--text-dim)" }}>loading recent actions…</div>}
+      {events === "error" && <div className="mono" style={{ color: "var(--red)" }}>couldn&apos;t load recent actions (run supabase/activity_v2.sql)</div>}
+      {Array.isArray(events) && events.length > 0 && (
+        <div className="mono" style={{ maxHeight: 220, overflowY: "auto", color: "var(--text-muted)", fontSize: "0.74rem", lineHeight: 1.6 }}>
+          {events.map((e, i) => (
+            <div key={i}><span style={{ color: "var(--text-dim)", display: "inline-block", minWidth: 150 }}>{new Date(e.created_at).toLocaleString()}</span>{describeEvent(e)}</div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+const nameInput: React.CSSProperties = { width: 110, padding: "3px 6px", fontSize: "0.82rem", background: "var(--bg)", color: "var(--text)", border: "1px solid var(--border-bright)", borderRadius: 4 };
+function nameBtn(set: boolean): React.CSSProperties {
+  return { background: "none", border: "none", padding: 0, cursor: "pointer", font: "inherit", textAlign: "left", color: set ? "var(--text)" : "var(--text-dim)" };
 }

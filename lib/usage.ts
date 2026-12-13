@@ -4,8 +4,10 @@
 // so anonymous/logged-out calls are silently rejected and nothing here ever blocks or throws to the
 // UI. The admin page reads the aggregates via the admin_user_activity() RPC.
 import { supabase } from "./supabase";
+import { IS_SPAM } from "./site";
 
 export function logUsage(event: string, meta?: Record<string, unknown>): void {
+  if (IS_SPAM) return;   // public clone: no accounts, nothing to attribute
   try {
     void supabase.from("usage_events").insert({ event, meta: meta ?? null }).then(
       () => {},

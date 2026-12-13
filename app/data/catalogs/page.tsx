@@ -1,4 +1,5 @@
 "use client";
+import { logUsage } from "@/lib/usage";
 import { BASE_PATH, IS_SPAM, SITE_FIELDS } from "@/lib/site";
 import { CATALOG_NOTES, groupCatalogs } from "@/lib/fieldGroups";
 import { V10_FIELDS } from "@/lib/catalogVersion";
@@ -327,6 +328,7 @@ function DownloadButton({ href, available }: { href: string; available: boolean 
     <a
       href={href}
       download
+      onClick={() => logUsage("download", { kind: "catalog", file: href.split("/").pop() })}
       style={{
         display: "inline-flex",
         alignItems: "center",
@@ -385,6 +387,7 @@ export default function CatalogsPage() {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `download_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.sh`;
+    logUsage("download", { kind: "script", name });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }

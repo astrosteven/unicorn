@@ -1321,6 +1321,7 @@ export default function SearchPage() {
       obj_ids: byField, catalog_version: encodeSavedVersion(Object.keys(byField)), n_results: kept,
     });
     if (error) { setSaveState("error"); window.alert("Save failed: " + error.message); return; }
+    logUsage("save_query", { n: kept });
     setSaveState("saved"); setTimeout(() => setSaveState("idle"), 2500);
     window.alert(`Saved "${name}" — ${kept.toLocaleString()} sources (v${encodeSavedVersion(Object.keys(byField))})${all.length > SAVE_CAP ? ` (capped from ${all.length.toLocaleString()})` : ""}. Open it under “My Queries”.`);
   }
@@ -1331,6 +1332,7 @@ export default function SearchPage() {
   // auto-fits to their bounding box. Capped so a huge query can't blow the storage quota.
   const MAP_HANDOFF_CAP = 50000;
   function viewOnMap() {
+    logUsage("handoff", { to: "map" });
     const objects = queryAllRef.current.slice(0, MAP_HANDOFF_CAP)
       .map(m => ({
         field: m.fc.field, id: m.id,
@@ -1352,6 +1354,7 @@ export default function SearchPage() {
   // Download a DS9 region file for the matched objects: a 0.5" green circle per source
   // in fk5 (ra,dec), width 2, labelled with the object ID.
   function downloadRegion() {
+    logUsage("download", { kind: "ds9" });
     const lines = [
       "# Region file format: DS9 version 4.1",
       'global color=green dashlist=8 3 width=2 font="helvetica 10 normal roman" select=1 highlite=1 dash=0 fixed=0 edit=1 move=1 delete=1 include=1 source=1',
@@ -1402,6 +1405,7 @@ export default function SearchPage() {
     const key = `${fc.field}:${id}`;
     if (queryCardId === key) { setQueryCard(null); setQueryCardId(null); queryCardReqRef.current = null; return; }  // toggle off
     setQueryCard(null); setQueryCardId(key); queryCardReqRef.current = key;   // loading slot under the row
+    logUsage("card", { field: fc.field, id });
     const { zg } = await loadField(fc);
     const src = await fetchObject(fc, id, zg);
     if (src && queryCardReqRef.current === key) {   // ignore a stale fetch if the user has since clicked elsewhere
@@ -2856,6 +2860,7 @@ function DownloadControls({ resolveRows, count, note }: {
       const needDetail = groups.kron || groups.aper || groups.fwhm;
       const rows = await resolveRows(needDetail);
       if (!rows.length) return;
+      logUsage("download", { kind: fmt, n: rows.length });
       if (fmt === "fits") downloadBlob(new Blob([buildFITS(rows, keys, groups) as BlobPart], { type: "application/fits" }), `unicorn_search_${rows.length}.fits`);
       else downloadText(buildCSV(rows, keys, groups), `unicorn_search_${rows.length}.csv`);
     } finally { setBusy(false); }

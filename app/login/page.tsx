@@ -30,6 +30,8 @@ export default function LoginPage() {
   const [email, setEmail]         = useState("");
   const [password, setPassword]   = useState("");
   const [justification, setJust]  = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName]   = useState("");
   const [error, setError]         = useState("");
   const [loading, setLoading]     = useState(false);
   const [submitted, setSubmitted] = useState(false); // register confirmation
@@ -88,10 +90,11 @@ export default function LoginPage() {
 
   async function handleRegister(e: React.FormEvent) {
     e.preventDefault();
-    if (!justification.trim()) return;
+    if (!justification.trim() || !firstName.trim() || !lastName.trim()) return;
+    const first_name = firstName.trim(), last_name = lastName.trim();
     setError(""); setLoading(true);
 
-    const { data, error } = await supabase.auth.signUp({ email, password, options: { captchaToken } });
+    const { data, error } = await supabase.auth.signUp({ email, password, options: { captchaToken, data: { first_name, last_name } } });
     if (error) { setLoading(false); setError(error.message); resetCaptcha(); return; }
 
     // If email confirmation is OFF a session is returned immediately and we can insert
@@ -100,16 +103,15 @@ export default function LoginPage() {
     // same confirmation copy below.
     const session = data.session;
     if (session) {
-      await supabase.from("profiles").insert({
-        user_id: session.user.id,
-        email,
-        role: "pending",
-        justification: justification.trim(),
-      });
+      const row = { user_id: session.user.id, email, role: "pending", justification: justification.trim() };
+      // first/last_name need supabase/activity_v2.sql; if those columns aren't there yet, insert
+      // without them (the names are also kept in the auth user's metadata; the admin view falls back to it).
+      const ins = await supabase.from("profiles").insert({ ...row, first_name, last_name });
+      if (ins.error && /name/i.test(ins.error.message)) await supabase.from("profiles").insert(row);
     }
     // Best-effort owner notification — never block or fail the flow on it.
     supabase.functions
-      .invoke("notify-signup", { body: { email, justification: justification.trim() } })
+      .invoke("notify-signup", { body: { email, name: `${first_name} ${last_name}`, justification: justification.trim() } })
       .catch(() => {});
 
     setLoading(false);
@@ -136,7 +138,7 @@ export default function LoginPage() {
     letterSpacing: "0.12em",
     marginBottom: "8px",
   };
-  const registerReady = mode === "register" && justification.trim().length > 0 && !!email && !!password;
+  const registerReady = mode === "register" && justification.trim().length > 0 && firstName.trim().length > 0 && lastName.trim().length > 0 && !!email && !!password;
   const signinReady   = mode === "signin" && !!email && !!password;
   const canSubmit     = (mode === "signin" ? signinReady : registerReady) && !!captchaToken;
 
@@ -223,6 +225,22 @@ export default function LoginPage() {
               </div>
 
               <form onSubmit={mode === "signin" ? handleSignIn : handleRegister}>
+                {mode === "register" && (
+                  <>
+                    <div style={{ display: "flex", gap: "10px" }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <label style={labelStyle}>FIRST NAME</label>
+                        <input type="text" value={firstName} onChange={e => setFirstName(e.target.value)}
+                          required autoComplete="given-name" style={inputStyle} />
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <label style={labelStyle}>LAST NAME</label>
+                        <input type="text" value={lastName} onChange={e => setLastName(e.target.value)}
+                          required autoComplete="family-name" style={inputStyle} />
+                      </div>
+                    </div>
+                  </>
+                )}
                 <label style={labelStyle}>EMAIL</label>
                 <input
                   type="email"

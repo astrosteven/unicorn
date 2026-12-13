@@ -2,7 +2,8 @@
 // The Roman side of the site (RUNICORN). Everything under /roman needs a signed-in, approved
 // account with the `roman` access key (lib/access.ts; admins always pass). Same top-bar pattern
 // as the JWST /data layout, with the JWST ⇄ Roman slider set to Roman.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { logUsage } from "@/lib/usage";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -39,6 +40,15 @@ export default function RomanLayout({ children }: { children: React.ReactNode })
   useEffect(() => {
     if (!loading && !session) router.replace("/login");
   }, [loading, session, router]);
+
+  // Activity log (admin dashboard): one "visit" per page load + one "page" per route opened.
+  const visitLogged = useRef(false);
+  const lastPageLogged = useRef<string | null>(null);
+  useEffect(() => {
+    if (!session || wrongSide) return;
+    if (!visitLogged.current) { visitLogged.current = true; logUsage("visit", { side: "roman" }); }
+    if (pathname && lastPageLogged.current !== pathname) { lastPageLogged.current = pathname; logUsage("page", { path: pathname }); }
+  }, [session, pathname, wrongSide]);
 
   if (wrongSide || loading || !session) return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
