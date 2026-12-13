@@ -77,7 +77,19 @@ for f in json.load(open(sys.argv[1])).get("fields", []):
     m = re.search(r"/Roman/Catalogs/([^/]+)/", f.get("corral", {}).get("catalog", ""))
     print(f["prefix"], m.group(1) if m else f["field"], f["field"])
 ' "$ROMAN_MANIFEST")
+  # fitsgl dirs per field, one per release (schema 2 "releases"; e.g. a3128 + a3128_v0.2). Lines "field dir".
+  ROMAN_FITSGL_TABLE=$(python3 -c '
+import json, re, sys
+for f in json.load(open(sys.argv[1])).get("fields", []):
+    if f.get("status", "live") != "live": continue
+    seen = set()
+    for r in [f] + list(f.get("releases") or []):
+        m = re.search(r"/Roman/fitsgl/([^/]+)/fitsgl\.json", (r.get("corral") or {}).get("fitsgl", ""))
+        d = m.group(1) if m else f["prefix"]
+        if d not in seen: seen.add(d); print(f["field"], d)
+' "$ROMAN_MANIFEST")
 fi
+roman_fitsgl_dirs() { echo "${ROMAN_FITSGL_TABLE:-}" | awk -v f="$1" '$1==f{print $2}'; }
 ROMAN_PREFIXES=$(echo "$ROMAN_TABLE" | awk 'NF{print $1}' | tr '\n' ' ')
 roman_pfx_to_dir()   { echo "$ROMAN_TABLE" | awk -v p="$1" '$1==p{print $2}'; }
 roman_pfx_to_field() { echo "$ROMAN_TABLE" | awk -v p="$1" '$1==p{print $3}'; }
@@ -248,7 +260,9 @@ sync_fitsgl() {
     done
     for pfx in $ROMAN_PREFIXES; do     # Roman: Corral unicorn/Roman/fitsgl/<pfx> → R2 Roman/fitsgl/<pfx>
       fld=$(roman_pfx_to_field "$pfx"); want_field "$fld" || continue
-      fitsgl_corral_one "$fld" "Roman/fitsgl/$pfx" || fail=1
+      for fd in $(roman_fitsgl_dirs "$fld"); do   # one fitsgl dir per release
+        fitsgl_corral_one "$fld" "Roman/fitsgl/$fd" || fail=1
+      done
     done
     [ "$fail" = 0 ] || { echo "  !! some fitsgl fields/bands failed (see above)"; exit 1; }
     return

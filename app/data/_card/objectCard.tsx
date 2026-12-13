@@ -362,6 +362,7 @@ export type FieldIndex = {
   queryIntPz?: string[];
   rh_277?: NumCol; rh_444?: NumCol; kron_radius?: NumCol; a_image?: NumCol; b_image?: NumCol; theta?: NumCol;
   x?: NumCol; y?: NumCol; depthtier?: NumCol; detectcat?: (string | null)[] | null; tile?: (string | null)[] | null;
+  idname?: (string | null)[] | null; cell?: (string | null)[] | null;   // Roman v0.2+: catalog IDNAME + sky cell
   detflag?: NumCol; pixflag?: NumCol; zflag?: NumCol; zsubBits?: NumCol; zsubCriteria?: string[] | null;
 };
 export type ZGrid = { zgrid: number[]; zgridLowz: number[]; sedWave: number[] };
@@ -1466,6 +1467,7 @@ export function ResultCard({ src }: { src: SourceResult }) {
           {[
             ["Field",  src.field],
             ...(src.row["TILE"] ? [["Tile", String(src.row["TILE"])]] : []),
+            ...(src.row["CELL"] ? [["Sky cell", String(src.row["CELL"])]] : []),
             ["ID",     String(src.row["ID"])],
             ...(idNameOf(src) ? [["IDNAME", idNameOf(src)!]] : []),
             ["RA",     src.row["RA"] != null ? Number(src.row["RA"]).toFixed(6) : "—"],

@@ -3,6 +3,7 @@ import { BASE_PATH, IS_SPAM, IS_ROMAN, sidePath } from "@/lib/site";
 import { romanIdName } from "@/lib/romanFields";
 import { encodeSavedVersion } from "@/lib/catalogVersion";
 import VersionMenu from "@/app/data/VersionMenu";
+import RomanReleaseMenu from "@/app/data/RomanReleaseMenu";
 import { useState, useRef, useEffect, Fragment, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -1473,6 +1474,7 @@ export default function SearchPage() {
       kron_radius: idx.kron_radius?.[i] ?? null, a_image: idx.a_image?.[i] ?? null, b_image: idx.b_image?.[i] ?? null,
       x: idx.x?.[i] ?? null, y: idx.y?.[i] ?? null, depthtier: idx.depthtier?.[i] ?? null,
       detectcat: idx.detectcat?.[i] ?? null, tile: idx.tile?.[i] ?? null,
+      idname: idx.idname?.[i] ?? null, cell: idx.cell?.[i] ?? null,
       selected: idx.selected?.[i] ?? null, inspected: idx.inspected?.[i] ?? null,
       sample: idx.sample?.[i] ?? null,
       detflag: idx.detflag?.[i] ?? null, pixflag: idx.pixflag?.[i] ?? null, zflag: idx.zflag?.[i] ?? null,
@@ -1771,7 +1773,7 @@ export default function SearchPage() {
             const { idx } = await loadFieldTracked(fc);
             const tl = idx.tile ?? [];
             for (let i = 0; i < idx.id.length; i++)
-              if (romanIdName(idx.id[i], tl[i]) === want) matches.push({ fc, idx, i });
+              if (romanIdName(idx.id[i], tl[i], idx.idname?.[i])?.toLowerCase() === want) matches.push({ fc, idx, i });
           }
           if (matches.length === 0) { setStatus("notfound"); setMatchSummary(`No source named ${raw}.`); return; }
           await showMatchTable(matches, t => `${t.toLocaleString()} match${t === 1 ? "" : "es"} for ${raw}`);
@@ -2065,7 +2067,7 @@ export default function SearchPage() {
               {tab.label}
             </button>
           ))}
-          {!IS_ROMAN && <span style={{ marginLeft: "auto" }}><VersionMenu /></span>}
+          <span style={{ marginLeft: "auto" }}>{IS_ROMAN ? <RomanReleaseMenu /> : <VersionMenu />}</span>
         </div>
 
         {/* ID input */}

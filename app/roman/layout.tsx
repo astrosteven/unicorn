@@ -11,6 +11,7 @@ import { supabase } from "@/lib/supabase";
 import { useProfile, routeAllowed, type Role } from "@/lib/roles";
 import { canJwst, canRoman } from "@/lib/access";
 import SideSwitch, { ROMAN_PURPLE } from "@/app/SideSwitch";
+import { RomanReleaseNotice } from "@/app/data/RomanReleaseMenu";
 
 // Same tiers as the JWST nav: Search / My Queries for approved users, Inspect for key + admin.
 const NAV: { href: string; label: string; key?: boolean }[] = [
@@ -82,6 +83,7 @@ export default function RomanLayout({ children }: { children: React.ReactNode })
           <button className="signout" onClick={async () => { await supabase.auth.signOut(); router.push("/"); }}>Sign out</button>
         </div>
       </nav>
+      <RomanReleaseNotice />
 
       <div style={{ flex: 1 }}>
         {ok && tier ? children : ok ? (

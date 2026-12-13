@@ -5,7 +5,8 @@
 import Link from "next/link";
 import { ROMAN_PURPLE } from "@/app/SideSwitch";
 import { SEARCH_FIELDS } from "@/app/data/_card/objectCard";
-import { ROMAN_FIELDS, type RomanField } from "@/lib/romanFields";
+import { ROMAN_FIELDS, romanReleases, type RomanField } from "@/lib/romanFields";
+import { RomanReleaseSelect } from "@/app/data/RomanReleaseMenu";
 
 function FieldCard({ f }: { f: RomanField }) {
   const nCells = f.tiles?.length ?? 0;
@@ -18,8 +19,10 @@ function FieldCard({ f }: { f: RomanField }) {
           fontSize: "0.72rem", color: ROMAN_PURPLE, border: `1px solid ${ROMAN_PURPLE}`, borderRadius: 999, padding: "2px 10px",
         }}>v{f.version}{f.nobj != null && <> · {f.nobj.toLocaleString()} sources</>}</span>
       </div>
+      {romanReleases(f).length > 1 && <div style={{ marginTop: "0.5rem" }}><RomanReleaseSelect f={f} /></div>}
       <p style={{ color: "var(--text-muted)", fontSize: "0.88rem", lineHeight: 1.6, margin: "0.6rem 0 1rem" }}>
         {f.description}
+        {(() => { const n = romanReleases(f).find(r => r.version === f.version)?.notes; return n ? <> {n}</> : null; })()}
         {nCells > 0 && <> The current release covers {nCells} sky cell{nCells === 1 ? "" : "s"}
           {f.area_arcmin2 != null && <>, {f.area_arcmin2.toFixed(1)} arcmin² selectable</>}.</>}
       </p>

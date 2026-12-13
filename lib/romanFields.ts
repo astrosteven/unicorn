@@ -21,14 +21,64 @@ export type RomanField = {
   pixscale_arcsec?: number;
   corral: { catalog: string; web?: string; cards?: string; fitsgl: string };
   r2?: { cards?: string; fitsgl?: string };
+  label?: string;           // short release text for the release drop-down
+  notes?: string;           // longer release note (overview card)
+  releases?: RomanRelease[];
 };
 
-const ALL = ((manifest as { fields?: RomanField[] }).fields ?? []);
+// Manifest schema 2 (2026-12-12): a field may list several releases. Each entry carries the per-release
+// keys (version, nobj, tiles, bands, searchindex, corral, r2, …); the field's top-level copies of those
+// keys describe the DEFAULT release, so a schema-1 reader still sees one consistent release.
+export type RomanRelease = Partial<Omit<RomanField, "field" | "prefix" | "title" | "description" | "program" | "order" | "releases">>
+  & { version: string; default?: boolean };
 
-/** Live Roman fields, in manifest display order. */
+const ALL = ((manifest as { fields?: RomanField[] }).fields ?? []);
+const RELEASE_KEY = (field: string) => `unicorn_roman_release_${field}`;
+
+/** A field's LIVE releases (a schema-1 entry = one release, its top-level keys). */
+export function romanReleases(f: RomanField): RomanRelease[] {
+  const rs = (f.releases ?? []).filter(r => (r.status ?? "live") === "live" && r.version);
+  return rs.length ? rs : [{ ...f, version: f.version, default: true }];
+}
+/** The release a field shows by default: the live one marked default, else the top-level version. */
+export function defaultRomanRelease(f: RomanField): string {
+  const rs = romanReleases(f);
+  return (rs.find(r => r.default) ?? rs.find(r => r.version === f.version) ?? rs[0]).version;
+}
+/** The viewer's release for a field: ?v=<ver> (if the field has it), else localStorage, else the default.
+ *  Read once per page load — switching reloads the page, so no module cache mixes two releases. */
+function chosenRomanRelease(f: RomanField): string {
+  const def = defaultRomanRelease(f);
+  if (typeof window === "undefined") return def;
+  const have = new Set(romanReleases(f).map(r => r.version));
+  try { const q = new URLSearchParams(window.location.search).get("v"); if (q && have.has(q)) return q; } catch { /* ignore */ }
+  try { const s = window.localStorage.getItem(RELEASE_KEY(f.field)); if (s && have.has(s)) return s; } catch { /* ignore */ }
+  return def;
+}
+/** Switch a field's release (stored per field) and reload. */
+export function setRomanRelease(field: string, version: string) {
+  try { window.localStorage.setItem(RELEASE_KEY(field), version); } catch { /* ignore */ }
+  const u = new URL(window.location.href);
+  u.searchParams.delete("v");
+  window.location.replace(u.toString());
+}
+
+/** Fields with the viewer's chosen release applied over the top-level keys. */
+function resolveRelease(f: RomanField): RomanField {
+  const v = chosenRomanRelease(f);
+  const r = romanReleases(f).find(x => x.version === v);
+  if (!r || v === f.version) return f;
+  const { default: _d, ...keys } = r;   // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { ...f, ...keys } as RomanField;
+}
+
+/** Live Roman fields, in manifest display order, each resolved to the viewer's release. */
 export const ROMAN_FIELDS: RomanField[] = ALL
   .filter(f => (f.status ?? "live") === "live")
-  .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+  .sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
+  .map(resolveRelease);
+/** Live fields with more than one live release (they get a release drop-down). */
+export const ROMAN_MULTI_RELEASE: RomanField[] = ROMAN_FIELDS.filter(f => romanReleases(f).length > 1);
 
 /** Catalog dir under Corral unicorn/Roman/Catalogs/ (from the manifest's corral.catalog URL). */
 export function romanDir(f: RomanField): string {
