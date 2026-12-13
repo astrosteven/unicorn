@@ -6,7 +6,7 @@ import { BASE_PATH, IS_SPAM, IS_ROMAN, SIDE, SITE_FIELDS } from "@/lib/site";
 // so a source looks identical however you reach it. Extracted verbatim from the
 // original app/data/search/page.tsx — behavior is unchanged.
 import { fieldReleaseVersion } from "@/lib/catalogVersion";
-import { ROMAN_FIELDS, ROMAN_BANDS, romanDir, bandWaveFromName, romanIdName } from "@/lib/romanFields";
+import { ROMAN_FIELDS, ROMAN_BANDS, romanDir, bandWaveFromName, romanIdName, romanReleases } from "@/lib/romanFields";
 import { placeUserLabel, matchNearest } from "@/lib/labelMatch";
 import { useState, useEffect, type ReactNode, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
@@ -265,6 +265,34 @@ const fieldVersion = fieldReleaseVersion;
 // Corral. Index files live in public/searchindex/ (see scripts/make_web_index.py).
 export const INDEX_BASE = `${BASE_PATH}/searchindex`;
 
+/** URLs (without .gz — fetchJsonMaybeGz tries `.gz` first) to try, in order, for one of a field's
+ *  index files (`kind` = search | zgrid | filters | intpz | …, file <prefix>_<kind>_v<ver>.json).
+ *  - ?data= override: only that mirror.
+ *  - Roman release whose manifest `searchindex[kind]` is an ABSOLUTE URL (an off-bundle release, kept
+ *    out of the 1 GB Pages artifact): that URL (R2 Worker), then the same file on Corral.
+ *  - otherwise: the site bundle (public/searchindex), then Corral. */
+export function indexUrls(fc: FieldConfig, kind: string, version = fc.version): string[] {
+  const name = `${fc.prefix}_${kind}_v${version}.json`;
+  const corral = `${CORRAL_DEFAULT}/${fieldCatDir({ ...fc, version })}/web/${name}`;
+  const ov = dataOverride();
+  if (ov) return [`${ov}/${fieldCatDir({ ...fc, version })}/web/${name}`];
+  if (fc.side === "roman") {
+    const rf = ROMAN_FIELDS.find(x => x.field === fc.field);
+    const rel = rf && (version === rf.version ? rf : romanReleases(rf).find(r => r.version === version));
+    const abs = rel?.searchindex?.[kind];
+    if (abs && /^https?:\/\//.test(abs)) return [abs.replace(/\.gz$/, ""), corral];
+  }
+  return [`${INDEX_BASE}/${name}`, corral];
+}
+/** fetchJsonMaybeGz over indexUrls(): first URL that loads wins; throws the last error. */
+async function fetchIndexFile(fc: FieldConfig, kind: string, version?: string): Promise<any> {
+  let err: unknown;
+  for (const u of indexUrls(fc, kind, version)) {
+    try { return await fetchJsonMaybeGz(u); } catch (e) { err = e; }
+  }
+  throw err;
+}
+
 // ---- campfire spec-z sidecar ----------------------------------------------
 // A daily job (scripts/refresh_campfire_specz.py) cross-matches campfire's public
 // spec-z catalog to each field and writes <prefix>_specz_v<ver>.json.gz sidecars
@@ -434,21 +462,8 @@ export async function loadField(fc: FieldConfig): Promise<{ idx: FieldIndex; zg:
   _indexPromise[fc.field] = (async () => {
     // Index + zgrid: from the ?data= mirror if set, else the site CDN (fast), with a
     // Corral fallback if the site copy is missing (e.g. mid version-bump).
-    const override = dataOverride();
-    const idxName = `${fc.prefix}_search_v${fc.version}.json`;
-    const zgName = `${fc.prefix}_zgrid_v${fc.version}.json`;
-    const primary = override ? `${override}/${fieldCatDir(fc)}/web` : INDEX_BASE;
-    const load = async (base: string) => Promise.all([
-      fetchJsonMaybeGz(`${base}/${idxName}`),
-      fetchJsonMaybeGz(`${base}/${zgName}`),
-    ]);
-    let idx, zg;
-    try {
-      [idx, zg] = await load(primary);
-    } catch (e) {
-      if (override) throw e;  // explicit override: don't silently fall back
-      [idx, zg] = await load(`${CORRAL_DEFAULT}/${fieldCatDir(fc)}/web`);
-    }
+    // (indexUrls: bundle or the manifest's off-bundle URL first, then Corral; ?data= alone.)
+    const [idx, zg] = await Promise.all([fetchIndexFile(fc, "search"), fetchIndexFile(fc, "zgrid")]);
     // Roman indexes (v0.1) carry m277/m444 as all-null (no F277W/F444W). Fill those two columns
     // from the reference bands' Kron fluxes (nJy → AB, ZP 31.4) so the table, sort and m158/m184
     // queries work. No-op once webprep writes them itself.
@@ -502,15 +517,7 @@ export async function loadFilters(fc: FieldConfig): Promise<Record<string, NumCo
   if (fc.field in _filtersCache) return _filtersCache[fc.field];
   if (fc.field in _filtersPromise) return _filtersPromise[fc.field];
   _filtersPromise[fc.field] = (async () => {
-    const override = dataOverride();
-    const name = `${fc.prefix}_filters_v${fc.version}.json`;
-    const primary = override ? `${override}/${fieldCatDir(fc)}/web` : INDEX_BASE;
-    try {
-      return await fetchJsonMaybeGz(`${primary}/${name}`);
-    } catch (e) {
-      if (override) throw e;
-      return await fetchJsonMaybeGz(`${CORRAL_DEFAULT}/${fieldCatDir(fc)}/web/${name}`);
-    }
+    return await fetchIndexFile(fc, "filters");
   })();
   try {
     const fx = await _filtersPromise[fc.field];
@@ -528,15 +535,7 @@ export async function loadIntPz(fc: FieldConfig): Promise<Record<string, NumCol>
   if (fc.field in _intpzCache) return _intpzCache[fc.field];
   if (fc.field in _intpzPromise) return _intpzPromise[fc.field];
   _intpzPromise[fc.field] = (async () => {
-    const override = dataOverride();
-    const name = `${fc.prefix}_intpz_v${fc.version}.json`;
-    const primary = override ? `${override}/${fieldCatDir(fc)}/web` : INDEX_BASE;
-    try {
-      return await fetchJsonMaybeGz(`${primary}/${name}`);
-    } catch (e) {
-      if (override) throw e;
-      return await fetchJsonMaybeGz(`${CORRAL_DEFAULT}/${fieldCatDir(fc)}/web/${name}`);
-    }
+    return await fetchIndexFile(fc, "intpz");
   })();
   try {
     const ip = await _intpzPromise[fc.field];
@@ -811,9 +810,7 @@ export async function translateIds(fc: FieldConfig, fromVersion: string, ids: nu
   const key = `${fc.prefix}@${fromVersion}`;
   _oldPos[key] ??= (async () => {
     // Old releases' indexes may live only on Corral (v0.99 is not shipped with the site — Pages 1 GB cap).
-    const name = `${fc.prefix}_search_v${fromVersion}.json`;
-    const d = await fetchJsonMaybeGz(`${INDEX_BASE}/${name}`).catch(() =>
-      fetchJsonMaybeGz(`${CORRAL_DEFAULT}/${fieldCatDir({ ...fc, version: fromVersion })}/web/${name}`));
+    const d = await fetchIndexFile(fc, "search", fromVersion);
     const m = new Map<number, [number, number]>();
     for (let i = 0; i < d.id.length; i++) m.set(Number(d.id[i]), [d.ra[i], d.dec[i]]);
     return m;

@@ -21,6 +21,8 @@ export type RomanField = {
   pixscale_arcsec?: number;
   corral: { catalog: string; web?: string; cards?: string; fitsgl: string };
   r2?: { cards?: string; fitsgl?: string };
+  // index files: site-bundle paths ("/searchindex/…"), or absolute URLs for an off-bundle release (R2 Worker; Corral fallback)
+  searchindex?: Record<string, string>;
   label?: string;           // short release text for the release drop-down
   notes?: string;           // longer release note (overview card)
   releases?: RomanRelease[];
