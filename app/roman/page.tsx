@@ -29,7 +29,11 @@ function FieldCard({ f }: { f: RomanField }) {
       <div className="mono" style={{ fontSize: "0.78rem", color: "var(--text-dim)", display: "grid", gap: 6 }}>
         <div>Bands&nbsp;&nbsp;&nbsp;{(f.bands ?? []).map(b => <span key={b} style={{ color: "var(--text)", marginRight: 10 }}>{b}</span>)}</div>
         <div>Pixels&nbsp;&nbsp;{f.pixscale_arcsec ?? 0.055}″ sky-cell grid</div>
-        {nCells > 0 && <div>Tiles&nbsp;&nbsp;&nbsp;{nCells} sky cell{nCells === 1 ? "" : "s"} ({f.tiles!.join(", ")})</div>}
+        {nCells > 0 && (nCells <= 8
+          ? <div>Tiles&nbsp;&nbsp;&nbsp;{nCells} sky cell{nCells === 1 ? "" : "s"} ({f.tiles!.join(", ")})</div>
+          : <details><summary style={{ cursor: "pointer" }}>Tiles&nbsp;&nbsp;&nbsp;{nCells} sky cells</summary>
+              <div style={{ marginTop: 4, color: "var(--text-dim)", wordBreak: "break-word" }}>{f.tiles!.join(", ")}</div>
+            </details>)}
       </div>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: "1.1rem" }}>
         <Link href={`/roman/search?field=${encodeURIComponent(f.field)}`} className="mono" style={{

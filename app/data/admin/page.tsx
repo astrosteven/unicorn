@@ -4,7 +4,7 @@
 // and lets the owner set each user's role via the admin-only approve_user RPC:
 //   Approve → general · Grant key · Set pending
 // The site-owner has role='admin' and reaches this via the Admin nav link.
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useProfile, type Role } from "@/lib/roles";
 import { ACCESS_KEYS, DEFAULT_ACCESS } from "@/lib/access";
@@ -31,6 +31,8 @@ export default function AdminPage() {
   const [rows, setRows] = useState<Profile[] | null>(null);
   const [err, setErr]   = useState("");
   const [busy, setBusy] = useState<string | null>(null); // user_id currently updating
+  const [openJust, setOpenJust] = useState<Set<string>>(new Set()); // rows with justification expanded
+  const toggleJust = (id: string) => setOpenJust(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const [hasActivity, setHasActivity] = useState(false);
   const [hasAccessCol, setHasAccessCol] = useState(true);   // false until access_keys.sql is run
@@ -214,16 +216,17 @@ export default function AdminPage() {
             </tr>
           </thead>
           <tbody>
-            {rows?.map(p => (
-              <tr key={p.user_id} style={{ borderTop: "1px solid var(--border)" }}>
-                <td style={td}>{p.email ?? <span style={{ color: "var(--text-dim)" }}>—</span>}</td>
-                <td style={td}><RoleBadge role={p.role} /></td>
-                <td style={{ ...td, whiteSpace: "nowrap" }}>
+            {rows?.map(p => { const jOpen = openJust.has(p.user_id); return (
+              <Fragment key={p.user_id}>
+              <tr style={{ borderTop: "1px solid var(--border)" }}>
+                <td style={{ ...ctd, whiteSpace: "nowrap" }}>{p.email ?? <span style={{ color: "var(--text-dim)" }}>—</span>}</td>
+                <td style={ctd}><RoleBadge role={p.role} /></td>
+                <td style={{ ...ctd, whiteSpace: "nowrap" }}>
                   {p.role === "admin"
                     ? <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-dim)" }}>everything</span>
                     : !hasAccessCol
                       ? <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-dim)" }} title="Run supabase/access_keys.sql">—</span>
-                      : <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", maxWidth: 210 }}>
+                      : <div style={{ display: "flex", gap: "4px", flexWrap: "nowrap" }}>
                           {ACCESS_KEYS.map(k => {
                             const on = (p.access ?? DEFAULT_ACCESS as string[]).includes(k.key);
                             const col = k.side === "roman" ? "#9d6bff" : "#f0c040";
@@ -239,25 +242,35 @@ export default function AdminPage() {
                           })}
                         </div>}
                 </td>
-                <td style={{ ...td, maxWidth: "320px", color: "var(--text-muted)" }}>
-                  {p.justification || <span style={{ color: "var(--text-dim)" }}>—</span>}
+                <td style={{ ...ctd, maxWidth: "260px", color: "var(--text-muted)" }}>
+                  {p.justification
+                    ? <button onClick={() => toggleJust(p.user_id)} aria-expanded={jOpen}
+                        title={jOpen ? "Hide justification" : "Show full justification"}
+                        style={{ display: "flex", alignItems: "baseline", gap: 6, width: "100%", maxWidth: 260, padding: 0,
+                                 background: "none", border: "none", cursor: "pointer", color: "inherit", font: "inherit", textAlign: "left" }}>
+                        <span style={{ color: "var(--accent)", fontSize: "0.7rem", flex: "none" }}>{jOpen ? "▾" : "▸"}</span>
+                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+                          {jOpen ? <span style={{ color: "var(--text-dim)" }}>hide</span> : p.justification}
+                        </span>
+                      </button>
+                    : <span style={{ color: "var(--text-dim)" }}>—</span>}
                 </td>
-                <td style={{ ...td, color: "var(--text-dim)", whiteSpace: "nowrap" }} className="mono">
+                <td style={{ ...ctd, color: "var(--text-dim)", whiteSpace: "nowrap" }} className="mono">
                   {p.created_at ? new Date(p.created_at).toLocaleDateString() : "—"}
                 </td>
                 {hasActivity && (
-                  <td style={{ ...td, color: "var(--text-dim)", whiteSpace: "nowrap" }} className="mono">
+                  <td style={{ ...ctd, color: "var(--text-dim)", whiteSpace: "nowrap" }} className="mono">
                     {p.last_sign_in_at ? new Date(p.last_sign_in_at).toLocaleDateString() : <span style={{ color: "var(--text-dim)" }}>never</span>}
                   </td>
                 )}
                 {hasActivity && (
-                  <td style={{ ...td, color: "var(--text-muted)", whiteSpace: "nowrap", fontSize: "0.78rem" }} className="mono"
+                  <td style={{ ...ctd, color: "var(--text-muted)", whiteSpace: "nowrap", fontSize: "0.78rem" }} className="mono"
                     title={p.last_event_at ? `last active ${new Date(p.last_event_at).toLocaleString()}` : "no tracked events yet"}>
                     {(p.n_events ?? 0)} evt · {(p.n_inspections ?? 0)} insp
                   </td>
                 )}
-                <td style={{ ...td, whiteSpace: "nowrap" }}>
-                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                <td style={{ ...ctd, whiteSpace: "nowrap" }}>
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "nowrap" }}>
                     <button disabled={busy === p.user_id} onClick={() => setRole(p.user_id, "general", p.email, p.role === "pending")} style={btn("var(--green)")}>Approve → general</button>
                     <button disabled={busy === p.user_id} onClick={() => setRole(p.user_id, "key", p.email, p.role === "pending")}     style={btn("var(--accent)")}>Grant key</button>
                     <button disabled={busy === p.user_id} onClick={() => setRole(p.user_id, "pending")} style={btn("var(--text-muted)")}>Set pending</button>
@@ -265,7 +278,18 @@ export default function AdminPage() {
                   </div>
                 </td>
               </tr>
-            ))}
+              {jOpen && p.justification && (
+                <tr>
+                  <td colSpan={hasActivity ? 8 : 6} style={{ ...ctd, paddingTop: 0, paddingBottom: 10 }}>
+                    <div style={{ marginLeft: 4, padding: "8px 12px", borderLeft: "2px solid var(--accent)", color: "var(--text-muted)",
+                                  whiteSpace: "pre-wrap", maxWidth: 900, fontSize: "0.82rem", lineHeight: 1.45 }}>
+                      {p.justification}
+                    </div>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
+            ); })}
             {rows != null && rows.length === 0 && (
               <tr><td colSpan={hasActivity ? 8 : 6} style={{ ...td, textAlign: "center", color: "var(--text-muted)", padding: "2rem" }}>No accounts yet.</td></tr>
             )}
@@ -342,6 +366,8 @@ function Centered({ children }: { children: React.ReactNode }) {
 
 const th: React.CSSProperties = { padding: "12px 14px", fontWeight: 400 };
 const td: React.CSSProperties = { padding: "12px 14px", verticalAlign: "top", color: "var(--text)" };
+// Compact one-line cells for the accounts table.
+const ctd: React.CSSProperties = { padding: "6px 10px", verticalAlign: "middle", color: "var(--text)" };
 
 function btn(color: string): React.CSSProperties {
   return {
