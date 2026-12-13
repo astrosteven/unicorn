@@ -16,6 +16,7 @@ import {
   SEARCH_FIELDS, CARD_STAMP_BANDS, idNameOf, loadField, loadDb, fetchObject, cachedIndex, SEDPlot, PZPlot, ResultCard, clearInspectCaches, canAddLabels,
   type SourceResult, type FieldConfig, type FieldIndex,
 } from "@/app/data/_card/objectCard";
+import { REF_LABEL } from "@/app/data/_card/objectCard";
 import { LabelQuick, useLabelsTick } from "@/app/data/_card/LabelControls";
 import { useProfile } from "@/lib/roles";
 import { precacheStamp } from "@/lib/fitsglStamp";
@@ -298,36 +299,38 @@ function Inspector({ email }: { email: string }) {
   // the first time (then edge-cached 24 h), so firing them all at once overloads Corral and the
   // precaches fail. We run a few workers that each AWAIT one stamp before taking the next, in
   // queue order (nearest-ahead first), and a generation ref cancels the walk when you advance. --
-  const PRECACHE_AHEAD = 20;
-  const PRECACHE_CONCURRENCY = 3;
+  // Two phases: the next PRECACHE_FIRST rows first (so the next few advances are instant), then on
+  // out to PRECACHE_AHEAD so you can scream through a long queue. Rows already warm return at once.
+  const PRECACHE_FIRST = 10, PRECACHE_AHEAD = 60;
+  const PRECACHE_CONCURRENCY_FIRST = 4, PRECACHE_CONCURRENCY = 3;
   const precacheGen = useRef(0);
   const prefetchAround = useCallback((key: string) => {
     const gen = ++precacheGen.current;   // invalidate any in-progress walk from a prior selection
     const v = viewRef.current;
     const pos = v.findIndex(r => rowKey(r) === key);
     if (pos < 0) return;
-    const rows: QueueRow[] = [];
-    for (let k = 1; k <= PRECACHE_AHEAD; k++) { const nxt = v[pos + k]; if (nxt) rows.push(nxt); }
-    let i = 0;
-    const worker = async () => {
-      while (i < rows.length && precacheGen.current === gen) {
-        const row = rows[i++];
-        const src = await getCard(row).catch(() => null);
-        if (precacheGen.current !== gen) return;   // a newer selection took over — stop warming
-        if (!src) continue;
-        // Warm the pre-baked PNG fallback (instant paint if the live endpoint is down).
-        if (src.stampUrl && typeof Image !== "undefined") { const im = new Image(); im.src = src.stampUrl; }
-        const pra = Number(src.row["RA"]), pdec = Number(src.row["DEC"]);
-        if (Number.isFinite(pra) && Number.isFinite(pdec)) {
-          // AWAIT so this worker holds one slot until the stamp is warm (bounds concurrency).
-          // Use precacheStamp (fitsgl-first, then Worker) — the SAME path LiveStampMontage renders
-          // from, so it warms the cache the display actually reads. (Previously called fetchStamp =
-          // Worker-only, which warmed the wrong cache for fitsgl fields, so prefetch did nothing.)
-          try { await precacheStamp(src.field, pra, pdec, INSPECT_STAMP_BANDS); } catch { /* best-effort */ }
-        }
+    const rows: QueueRow[] = v.slice(pos + 1, pos + 1 + PRECACHE_AHEAD);
+    const warm = async (row: QueueRow) => {
+      const src = await getCard(row).catch(() => null);
+      if (precacheGen.current !== gen || !src) return;
+      // Warm the pre-baked PNG fallback (instant paint if the live endpoint is down).
+      if (src.stampUrl && typeof Image !== "undefined") { const im = new Image(); im.src = src.stampUrl; }
+      const pra = Number(src.row["RA"]), pdec = Number(src.row["DEC"]);
+      if (Number.isFinite(pra) && Number.isFinite(pdec)) {
+        // AWAIT so this worker holds one slot until the stamp is warm (bounds concurrency).
+        // precacheStamp = fitsgl-first, then Worker — the same path LiveStampMontage renders from.
+        try { await precacheStamp(src.field, pra, pdec, INSPECT_STAMP_BANDS); } catch { /* best-effort */ }
       }
     };
-    for (let w = 0; w < PRECACHE_CONCURRENCY; w++) worker();
+    const phase = async (list: QueueRow[], n: number) => {
+      let i = 0;
+      const worker = async () => { while (i < list.length && precacheGen.current === gen) await warm(list[i++]); };
+      await Promise.all(Array.from({ length: n }, worker));
+    };
+    void (async () => {
+      await phase(rows.slice(0, PRECACHE_FIRST), PRECACHE_CONCURRENCY_FIRST);
+      if (precacheGen.current === gen) await phase(rows.slice(PRECACHE_FIRST), PRECACHE_CONCURRENCY);
+    })();
   }, [getCard]);
 
   // -- select a row: show its card (from cache if warm), then prefetch ahead --
@@ -514,7 +517,7 @@ function Inspector({ email }: { email: string }) {
             <thead style={{ position: "sticky", top: 0, background: "var(--bg-elev, #16112a)", zIndex: 1 }}>
               <tr>
                 {([
-                  ["", "decision"], ["field", "field"], ["ID", "id"], ["RA", "ra"], ["Dec", "dec"], ["z_a", "za"], ["M_UV", "mabs"], ["m277", "m277"], ["m444", "m444"], ["M*", "mstar"],
+                  ["", "decision"], ["field", "field"], ["ID", "id"], ["RA", "ra"], ["Dec", "dec"], ["z_a", "za"], ["M_UV", "mabs"], [REF_LABEL.m277, "m277"], [REF_LABEL.m444, "m444"], ["M*", "mstar"],
                 ] as [string, SortKey][]).map(([label, key]) => (
                   <th key={key} onClick={() => toggleSort(key)}
                     style={{ padding: "7px 8px", textAlign: key === "decision" ? "center" : key === "field" ? "left" : "right", color: sortKey === key ? "var(--accent)" : "var(--text-muted)", cursor: "pointer", borderBottom: "1px solid var(--border)", whiteSpace: "nowrap", userSelect: "none" }}>

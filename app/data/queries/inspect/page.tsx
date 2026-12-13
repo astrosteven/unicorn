@@ -15,7 +15,7 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase, type SavedQuery, type InspectDecision, type QueryMember } from "@/lib/supabase";
 import { SEARCH_FIELDS, loadField, loadDb, fetchObject, cachedIndex, translateIds, type SourceResult } from "@/app/data/_card/objectCard";
 import { LabelChip, useLabelsTick } from "@/app/data/_card/LabelControls";
-import { labelFor } from "@/app/data/_card/objectCard";
+import { labelFor, REF_LABEL } from "@/app/data/_card/objectCard";
 import { savedVersionFor } from "@/lib/catalogVersion";
 import { shortEmail, shortWhen } from "@/lib/labelMatch";
 import { InspectCard, INSPECT_STAMP_BANDS } from "@/app/data/inspect/page";
@@ -352,7 +352,9 @@ function Inner() {
   // through the queue is instant — same scheme as the main Inspect page: a bounded pool of workers,
   // nearest-ahead first, cancelled when the selection moves (a cold stamp is a ~10 s job; firing
   // them all at once overloads Corral and they all fail).
-  const PRECACHE_AHEAD = 20, PRECACHE_CONCURRENCY = 3;
+  // Two phases: the next PRECACHE_FIRST rows first, then on out to PRECACHE_AHEAD.
+  const PRECACHE_FIRST = 10, PRECACHE_AHEAD = 60;
+  const PRECACHE_CONCURRENCY_FIRST = 4, PRECACHE_CONCURRENCY = 3;
   const precacheGen = useRef(0);
   const shownRef = useRef<Row[]>([]);
   shownRef.current = shown;
@@ -363,21 +365,24 @@ function Inner() {
     const pos = v.findIndex(r => rowKey(r) === selKey);
     if (pos < 0) return;
     const ahead = v.slice(pos + 1, pos + 1 + PRECACHE_AHEAD);
-    let i = 0;
-    const worker = async () => {
-      while (i < ahead.length && precacheGen.current === gen) {
-        const r = ahead[i++];
-        const src = await getCard(r.field, r.id);
-        if (precacheGen.current !== gen) return;
-        if (!src) continue;
-        if (src.stampUrl && typeof Image !== "undefined") { const im = new Image(); im.src = src.stampUrl; }
-        const ra = Number(src.row["RA"]), dec = Number(src.row["DEC"]);
-        if (Number.isFinite(ra) && Number.isFinite(dec)) {
-          try { await precacheStamp(src.field, ra, dec, INSPECT_STAMP_BANDS); } catch { /* best-effort */ }
-        }
+    const warm = async (r: Row) => {
+      const src = await getCard(r.field, r.id);
+      if (precacheGen.current !== gen || !src) return;
+      if (src.stampUrl && typeof Image !== "undefined") { const im = new Image(); im.src = src.stampUrl; }
+      const ra = Number(src.row["RA"]), dec = Number(src.row["DEC"]);
+      if (Number.isFinite(ra) && Number.isFinite(dec)) {
+        try { await precacheStamp(src.field, ra, dec, INSPECT_STAMP_BANDS); } catch { /* best-effort */ }
       }
     };
-    for (let w = 0; w < PRECACHE_CONCURRENCY; w++) void worker();
+    const phase = async (list: Row[], n: number) => {
+      let i = 0;
+      const worker = async () => { while (i < list.length && precacheGen.current === gen) await warm(list[i++]); };
+      await Promise.all(Array.from({ length: n }, worker));
+    };
+    void (async () => {
+      await phase(ahead.slice(0, PRECACHE_FIRST), PRECACHE_CONCURRENCY_FIRST);
+      if (precacheGen.current === gen) await phase(ahead.slice(PRECACHE_FIRST), PRECACHE_CONCURRENCY);
+    })();
   }, [selKey, rows != null, getCard]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const sel = useMemo(() => rows?.find(r => rowKey(r) === selKey) ?? null, [rows, selKey]);
@@ -535,7 +540,7 @@ function Inner() {
   function exportCsv() {
     if (!rows || !query || query === "notfound") return;
     const hasXm = !!xm;
-    const lines = ["field,obj_id,ra,dec,za,m277,m444,decision,weight,notes,last_edited_by,last_edited_at,notes_edited_by,notes_edited_at" + (hasXm ? ",in_upload" : "")];
+    const lines = [`field,obj_id,ra,dec,za,${REF_LABEL.m277},${REF_LABEL.m444},decision,weight,notes,last_edited_by,last_edited_at,notes_edited_by,notes_edited_at` + (hasXm ? ",in_upload" : "")];
     for (const r of rows) {
       const inUp = hasXm ? (xm!.matched.has(rowKey(r)) ? ",1" : ",0") : "";
       lines.push(`${r.field},${r.id},${r.ra ?? ""},${r.dec ?? ""},${r.za ?? ""},${r.m277 ?? ""},${r.m444 ?? ""},${r.decision},${r.weight ?? ""},"${(r.notes || "").replace(/"/g, '""')}",${r.editedBy ?? ""},${r.editedAt ?? ""},${r.notesBy ?? ""},${r.notesAt ?? ""}${inUp}`);
@@ -658,7 +663,7 @@ function Inner() {
             <thead style={{ position: "sticky", top: 0, background: "var(--bg)", zIndex: 1 }}>
               <tr>
                 {xm && <th title="in upload list" style={{ padding: "7px 5px", textAlign: "center", color: "var(--text-muted)", borderBottom: "1px solid var(--border)", whiteSpace: "nowrap" }}>⊕</th>}
-                {([["", "decision"], ["field", "field"], ["ID", "id"], ["RA", "ra"], ["Dec", "dec"], ["z_a", "za"], ["M_UV", "mabs"], ["m277", "m277"], ["m444", "m444"], ["M*", "mstar"], ["wt", "weight"], ["edited", "edited"]] as [string, SortKey][]).map(([label, key]) => (
+                {([["", "decision"], ["field", "field"], ["ID", "id"], ["RA", "ra"], ["Dec", "dec"], ["z_a", "za"], ["M_UV", "mabs"], [REF_LABEL.m277, "m277"], [REF_LABEL.m444, "m444"], ["M*", "mstar"], ["wt", "weight"], ["edited", "edited"]] as [string, SortKey][]).map(([label, key]) => (
                   <th key={key} onClick={() => toggleSort(key)}
                     style={{ padding: "7px 7px", textAlign: key === "decision" ? "center" : key === "field" ? "left" : "right", color: sortKey === key ? "var(--accent)" : "var(--text-muted)", cursor: "pointer", borderBottom: "1px solid var(--border)", whiteSpace: "nowrap", userSelect: "none" }}>
                     {label}{sortKey === key ? (sortDir === 1 ? " ▲" : " ▼") : ""}

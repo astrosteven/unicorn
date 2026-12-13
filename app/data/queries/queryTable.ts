@@ -6,7 +6,7 @@
 import { supabase } from "@/lib/supabase";
 import { SEARCH_FIELDS, loadField, cachedIndex, fetchObject, translateIds, type SourceResult } from "@/app/data/_card/objectCard";
 import { savedVersionFor } from "@/lib/catalogVersion";
-import { FILTER_WAVES } from "@/app/data/_card/objectCard";
+import { FILTER_WAVES, REF_LABEL } from "@/app/data/_card/objectCard";
 
 export const CARD_PHOT_MAX = 2000;
 const CARD_CONCURRENCY = 8;
@@ -29,7 +29,7 @@ function cell(v: unknown): string {
 // Index columns (label, index key) written for every source.
 const IDX_COLS: [string, string][] = [
   ["ra", "ra"], ["dec", "dec"], ["z_a", "za"], ["z_l68", "zl68"], ["z_u68", "zu68"], ["z_lowz", "z_lowz"],
-  ["chi2", "chia"], ["chi2_lowz", "chia_lowz"], ["m277", "m277"], ["m444", "m444"], ["M_UV", "mabs"],
+  ["chi2", "chia"], ["chi2_lowz", "chia_lowz"], [REF_LABEL.m277, "m277"], [REF_LABEL.m444, "m444"], ["M_UV", "mabs"],
   ["m1500", "m1500"], ["beta", "beta"], ["zspec", "zspec"], ["selected", "selected"], ["sample", "sample"],
   ["depthtier", "depthtier"], ["detectcat", "detectcat"], ["rh277", "rh_277"], ["rh444", "rh_444"],
 ];
