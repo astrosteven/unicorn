@@ -263,7 +263,7 @@
    "version": "0.2",
    "side": "roman",
    "status": "live",
-   "published": "2026-12-13T14:15:41Z",
+   "published": "2026-12-13T17:19:57Z",
    "nobj": 739718,
    "area_arcmin2": 1751.14,
    "area_note": "selectable area, sky-cell overlaps counted once",
@@ -1224,7 +1224,7 @@
      "version": "0.2",
      "default": true,
      "status": "live",
-     "published": "2026-12-13T14:15:41Z",
+     "published": "2026-12-13T17:19:57Z",
      "nobj": 739718,
      "area_arcmin2": 1751.14,
      "area_note": "selectable area, sky-cell overlaps counted once",
@@ -2181,7 +2181,7 @@
       "a3128_cards_666000.idx.json"
      ],
      "label": "v0.2",
-     "notes": "Re-reduction by H. Akins with cfpipe from the L2 frames on the current Roman calibration (CRDS roman_0104): 117 v2 sky cells at 0.055 arcsec, F062W over the whole field, astrometry tied to Gaia (~9 mas). Fluxes are 5-10% fainter than v0.1. IDs are per sky cell (IDNAME = <cell>_<n>). Unvetted: bright-star diffraction spikes can enter the z~8-10 sample."
+     "notes": "Re-reduction by H. Akins with cfpipe from the L2 frames on the current Roman calibration (CRDS roman_0104): 117 v2 sky cells at 0.055 arcsec, F062W over the whole field, astrometry tied to Gaia (~9 mas). Fluxes are 5-10% fainter than v0.1. IDs are per sky cell (IDNAME = <cell>_<n>). Bright-star diffraction spikes vetoed geometrically (spike arms along the field roll angles; Dec 13)."
     },
     {
      "version": "0.1",
@@ -3633,9 +3633,9 @@
     }
    ],
    "label": "v0.2",
-   "notes": "Re-reduction by H. Akins with cfpipe from the L2 frames on the current Roman calibration (CRDS roman_0104): 117 v2 sky cells at 0.055 arcsec, F062W over the whole field, astrometry tied to Gaia (~9 mas). Fluxes are 5-10% fainter than v0.1. IDs are per sky cell (IDNAME = <cell>_<n>). Unvetted: bright-star diffraction spikes can enter the z~8-10 sample."
+   "notes": "Re-reduction by H. Akins with cfpipe from the L2 frames on the current Roman calibration (CRDS roman_0104): 117 v2 sky cells at 0.055 arcsec, F062W over the whole field, astrometry tied to Gaia (~9 mas). Fluxes are 5-10% fainter than v0.1. IDs are per sky cell (IDNAME = <cell>_<n>). Bright-star diffraction spikes vetoed geometrically (spike arms along the field roll angles; Dec 13)."
   }
  ],
- "updated": "2026-12-13T14:15:41Z",
+ "updated": "2026-12-13T17:19:57Z",
  "note": "Written by the Roman publish script (roman_publish/publish_roman.sh); the site should read this, not hard-code fields."
 }
