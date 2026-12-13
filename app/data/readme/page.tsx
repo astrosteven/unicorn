@@ -222,6 +222,14 @@ export default function ReadmePage() {
         [<C key="rh">RH_FXXXX, FWHM_FXXXX</C>, "half-light radius and FWHM (native resolution)."],
         [<C key="ed">EDGEFLAGS_51PIX_FXXXX, EDGEFLAGS_21PIX_FXXXX</C>, "edge proximity (1 if >10% of a 51×51 / 21×21 box is NaN)."],
       ]} />
+      <P>
+        <b style={{ color: "var(--text)" }}>No data in a band:</b> where a source has no coverage in a filter, every
+        flux column for that filter (<C>FLUX_</C>, <C>FLUX_KRON_</C>, <C>FLUX_APER_</C>, <C>FLUX_APERTOT_</C>)
+        is set to <C>-1e-4</C> and its error to <C>1e12</C>. These are finite placeholders, not
+        measurements: with a 10¹² error the band carries no weight in a χ² / photo-z fit, and codes that choke on NaN
+        still run. To find them, test <C>FLUXERR &gt; 1e10</C> and replace with NaN (or your own flag value) before
+        plotting or stacking. The site&apos;s SED plots list these bands as &ldquo;no data&rdquo;.
+      </P>
 
       <H3>Neighbors</H3>
       <DefList items={[
