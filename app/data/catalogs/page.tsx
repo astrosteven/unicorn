@@ -2,7 +2,7 @@
 import { logUsage } from "@/lib/usage";
 import { BASE_PATH, IS_SPAM, SITE_FIELDS } from "@/lib/site";
 import { CATALOG_NOTES, groupCatalogs } from "@/lib/fieldGroups";
-import { V10_FIELDS } from "@/lib/catalogVersion";
+import { V10_FIELDS, currentVersionOf } from "@/lib/catalogVersion";
 import { useState, useEffect } from "react";
 
 const BASE_URL = "https://web.corral.tacc.utexas.edu/unicorn/Catalogs";  // public Corral HTTPS root (catalog data)
@@ -77,7 +77,7 @@ const V10_VARIANTS: Record<string, string[]> = {
   "cosmos": WITH_WFC3,    // ... and in COSMOS (checked on Corral 2026-12-04)
 };
 const FIELDS_V10: Field[] = FIELDS_V099.map(f => ({
-  ...f, version: "1.0", available: V10_FIELDS.has(f.name), db: false, completeness: false,
+  ...f, version: currentVersionOf(f.name), available: V10_FIELDS.has(f.name), db: false, completeness: false,
   mergedArea: f.id === "egs" || f.id === "cosmos",
   variants: V10_VARIANTS[f.id] ?? f.variants,
 }));

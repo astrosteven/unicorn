@@ -42,7 +42,7 @@
 #               (default: Adonalsium's catalog roots — EDIT to match this machine)
 #   FITSGL_ROOT fitsgl tile tree: <FITSGL_ROOT>/<prefix>/…
 #   ROMAN_RELEASES  Roman releases to mirror (default: every v* dir under Corral Roman/Catalogs/<DIR>/Merged/)
-#   RELEASES    catalog releases to mirror for SOURCE=corral cards (default: "v0.99 v1.0").
+#   RELEASES    catalog releases to mirror for SOURCE=corral cards (default: "v0.99 v0.999 v1.0").
 #               v0.99 cards live at the original flat Legacy/<DIR>/web/cards; every later release
 #               at Legacy/<DIR>/v<ver>/web/cards (2026-12-02). A release a field doesn't have yet
 #               (no cards manifest on Corral) is skipped, not an error.
@@ -53,7 +53,7 @@ R2_BUCKET="${R2_BUCKET:-unicorn-web}"
 SRC_ROOTS="${SRC_ROOTS:-$HOME/Research/UNICORN /Volumes/Braize/UNICORN /Volumes/Nalthis/UNICORN /Volumes/Threnody/UNICORN}"
 FITSGL_ROOT="${FITSGL_ROOT:-$HOME/Research/UNICORN/WebFiles/fitsgl_rebuild}"
 SOURCE="${SOURCE:-local}"
-RELEASES="${RELEASES:-v0.99 v1.0}"
+RELEASES="${RELEASES:-v0.99 v0.999 v1.0}"
 rel_sub() { [ "$1" = "v0.99" ] && echo "" || echo "/$1"; }   # release → path segment after Legacy/<DIR>
 CORRAL_HOST="${CORRAL_HOST:-https://web.corral.tacc.utexas.edu}"
 case "$SOURCE" in local|corral) ;; *) echo "SOURCE must be 'local' or 'corral' (got '$SOURCE')"; exit 2;; esac

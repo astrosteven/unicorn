@@ -8,6 +8,13 @@ import { ROMAN_FIELDS } from "@/lib/romanFields";
 export const CATALOG_VERSIONS = ["1.0", "0.99"];
 export const DEFAULT_CATALOG_VERSION = "1.0";
 export const V10_FIELDS = new Set<string>(["GOODS-N", "NGDEEP", "CEERS", "EGS", "PRIMER-UDS", "A2744", "GOODS-S", "PRIMER-COSMOS", "COSMOS"]);
+// A field whose CURRENT release (served under the "1.0" menu choice) carries another label. GOODS-S:
+// the Dec-2026 release was renamed v1.0 → v0.999 on 2026-12-14 (Corral Legacy/GOODSS/v0.999, R2,
+// index files) because GOODS-S is being rebuilt as a tiled field that will become its real v1.0.
+// When that lands: drop GOODS-S from here (and from SAVED_ALIAS below) and add the new files.
+export const CURRENT_LABEL: Record<string, string> = { "GOODS-S": "0.999" };
+/** The label of a field's current release ("1.0", or e.g. "0.999" for GOODS-S). */
+export const currentVersionOf = (field: string): string => CURRENT_LABEL[field] ?? "1.0";
 const VERSION_KEY = "unicorn_catalog_version";
 // Roman fields have their own fixed release (no v1.0/v0.99 menu) — field name → version, from the
 // Roman field manifest (public/searchindex/roman_fields.json via lib/romanFields).
@@ -43,7 +50,7 @@ const _ACTIVE_VERSION = activeCatalogVersion();
 /** The release a field serves under the viewer's choice (v0.99 if it has no v1.0 yet). */
 export function fieldReleaseVersion(field: string): string {
   if (field in ROMAN_FIELD_VERSIONS) return ROMAN_FIELD_VERSIONS[field];
-  return _ACTIVE_VERSION === "1.0" && V10_FIELDS.has(field) ? "1.0" : "0.99";
+  return _ACTIVE_VERSION === "1.0" && V10_FIELDS.has(field) ? currentVersionOf(field) : "0.99";
 }
 
 // ---- saved queries: which release their object ids belong to ---------------------------------
@@ -57,7 +64,14 @@ export function encodeSavedVersion(fields: string[]): string {
   if (vs.length && vs.every(v => v === vs[0])) return vs[0];
   return fields.map((f, i) => `${f}:${vs[i]}`).join(",");
 }
+// Saved queries recorded before the 2026-12-14 GOODS-S rename say "1.0" for GOODS-S ids that are now
+// labelled v0.999 (same catalog, same ids). Remove with CURRENT_LABEL's GOODS-S entry.
+const SAVED_ALIAS: Record<string, Record<string, string>> = { "GOODS-S": { "1.0": "0.999" } };
 export function savedVersionFor(catalogVersion: string | null | undefined, field: string): string {
+  const v = savedVersionRaw(catalogVersion, field);
+  return SAVED_ALIAS[field]?.[v] ?? v;
+}
+function savedVersionRaw(catalogVersion: string | null | undefined, field: string): string {
   const cv = catalogVersion || "0.99";
   if (cv.includes(":")) {
     for (const part of cv.split(",")) { const [f, v] = part.split(":"); if (f === field && v) return v; }

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { V10_FIELDS } from "@/lib/catalogVersion";
+import { V10_FIELDS, currentVersionOf } from "@/lib/catalogVersion";
 
 // Canonical field registry — the single source of truth the version-bumps edit.
 // `version`/`sources`/`available` are the live per-release values; `provenance`
@@ -55,7 +55,7 @@ const FIELDS_V099: Field[] = [
     provenance: "JWST NIRCam + HST ACS/WFC3 from CEERS (ERS 1345), MINERVA (GO 7814), SPAM (GO 8559)" },
 ];
 export const FIELDS: Field[] = FIELDS_V099.map(f =>
-  V10_FIELDS.has(f.name) && V10_SOURCES[f.name] ? { ...f, version: "1.0", sources: V10_SOURCES[f.name] } : f);
+  V10_FIELDS.has(f.name) && V10_SOURCES[f.name] ? { ...f, version: currentVersionOf(f.name), sources: V10_SOURCES[f.name] } : f);
 
 export default function DataOverview() {
   return (
