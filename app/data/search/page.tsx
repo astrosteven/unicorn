@@ -72,7 +72,7 @@ const QUERY_NUM = ["za", "zl68", "zu68", "z_lowz", "chia", "chia_lowz", "m277", 
   ...DB_COLS,   // Dense Basis physical properties (all fields except EGS/COSMOS): mass/av/sfr10/sfr100 + _16/_84
   "rh_277", "rh_444", "kron_radius", "a_image", "b_image", "x", "y", "depthtier",
   "ra", "dec", "selected", "inspected", "sample",
-  "detflag", "pixflag", "zflag", "zsubbits", "nzfail"];
+  "detflag", "pixflag", "zflag", "zsubbits", "nzfail", "spikeflag"];
 const QUERY_STR = ["field", "detectcat", "tile"];
 
 // Per-filter photometry is queryable too. The site stores NATIVE bare flux_<f> + fluxerr_<f>
@@ -1482,7 +1482,7 @@ export default function SearchPage() {
       selected: idx.selected?.[i] ?? null, inspected: idx.inspected?.[i] ?? null,
       sample: idx.sample?.[i] ?? null,
       detflag: idx.detflag?.[i] ?? null, pixflag: idx.pixflag?.[i] ?? null, zflag: idx.zflag?.[i] ?? null,
-      zsubbits: idx.zsubBits?.[i] ?? null,
+      zsubbits: idx.zsubBits?.[i] ?? null, spikeflag: idx.spikeflag?.[i] ?? null,
     };
   }
   // Build a displayed table row from an index row `r`, evaluating the dynamic columns
@@ -2348,6 +2348,7 @@ export default function SearchPage() {
                   ["detflag / pixflag / zflag", "the three selection groups (1 = passes): detection, pixel, photo-z; selected = all three, depthtier ≠ −1, not removed by inspection"],
                   ["zfail_<crit>", `1 if that photo-z criterion fails; crit = ${ZSUB_CRITERIA.join(", ")}`],
                   ["nzfail", "number of photo-z criteria failed (0 ⇔ zflag = 1)"],
+                  ["spikeflag", "diffraction-spike flag, summed bits: 1 strong streak, 2 collinear chain (1 and 2 already fail pixflag), 4 weak streak (not used by selected), 8 Roman ray segment (always with 1); 0 = clean, so spikeflag = 0 drops every flagged source"],
                   ["sel_no_<crit>", "1 if the source would be selected with that one criterion dropped, e.g. sel_no_dchi2 = 1 and selected = 0"],
                   ["field", "field name, e.g. CEERS"],
                   ["detectcat", "detection catalog: cold / hot"],

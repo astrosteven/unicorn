@@ -470,7 +470,7 @@ function idxQueryRow(idx: FieldIndex, i: number, extra?: Record<string, NumCol>)
     chia: g(idx.chia), z_lowz: g(idx.z_lowz), zl68: g(idx.zl68), zu68: g(idx.zu68),
     selected: g(idx.selected), inspected: g(idx.inspected), sample: g(idx.sample),
     depthtier: g(idx.depthtier), detflag: g(idx.detflag), pixflag: g(idx.pixflag), zflag: g(idx.zflag),
-    zsubbits: g(idx.zsubBits),
+    zsubbits: g(idx.zsubBits), spikeflag: g(idx.spikeflag),
   };
   if (extra) for (const k in extra) { const c = extra[k]; row[k] = c ? (c[i] ?? null) : null; }
   return row;

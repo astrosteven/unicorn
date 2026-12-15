@@ -392,6 +392,7 @@ export type FieldIndex = {
   x?: NumCol; y?: NumCol; depthtier?: NumCol; detectcat?: (string | null)[] | null; tile?: (string | null)[] | null;
   idname?: (string | null)[] | null; cell?: (string | null)[] | null;   // Roman v0.2+: catalog IDNAME + sky cell
   detflag?: NumCol; pixflag?: NumCol; zflag?: NumCol; zsubBits?: NumCol; zsubCriteria?: string[] | null;
+  spikeflag?: NumCol;   // diffraction-spike bits (1 strong, 2 chain, 4 weak, 8 Roman ray); added 2026-12-14
 };
 export type ZGrid = { zgrid: number[]; zgridLowz: number[]; sedWave: number[] };
 
