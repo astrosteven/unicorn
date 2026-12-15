@@ -169,7 +169,7 @@
    "zspec": 14.74,
    "selected": 0,
    "rel": {
-    "1.0": {
+    "0.999": {
      "id": 38530,
      "sep": 0.015,
      "za": 3.92,
@@ -199,7 +199,7 @@
    "zspec": 14.15,
    "selected": 0,
    "rel": {
-    "1.0": {
+    "0.999": {
      "id": 288023,
      "sep": 0.006,
      "za": 13.86,
@@ -229,7 +229,7 @@
    "zspec": 13.21,
    "selected": 1,
    "rel": {
-    "1.0": {
+    "0.999": {
      "id": 94709,
      "sep": 0.007,
      "za": 13.0,
@@ -259,7 +259,7 @@
    "zspec": 11.1305,
    "selected": 1,
    "rel": {
-    "1.0": {
+    "0.999": {
      "id": 93770,
      "sep": 0.023,
      "za": 11.06,
@@ -288,7 +288,7 @@
    "m444": 29.954,
    "selected": 1,
    "rel": {
-    "1.0": {
+    "0.999": {
      "id": 283606,
      "sep": 0.017,
      "za": 12.54,
@@ -766,6 +766,693 @@
      "m444": 26.346,
      "zspec": 9.29,
      "selected": 0
+    }
+   }
+  },
+  {
+   "name": "GS-3073",
+   "field": "GOODS-S",
+   "id": 19296,
+   "ra": 53.078875,
+   "dec": -27.884156,
+   "sep": 0.058,
+   "aka": [
+    "GS_3073",
+    "GS3073"
+   ],
+   "z": 5.55,
+   "z_type": "spec",
+   "ref": "Ubler+2023 (GA-NIFS); Ji+2024",
+   "note": "Low-metallicity broad-line AGN at z=5.55 with extreme nitrogen enrichment; frequent test case for supermassive-star models.",
+   "za": 5.56,
+   "m444": 22.77,
+   "zspec": null,
+   "selected": 0,
+   "rel": {
+    "0.999": {
+     "id": 20912,
+     "sep": 0.06,
+     "za": 5.56,
+     "m444": 22.742,
+     "zspec": 5.5511,
+     "selected": 0
+    }
+   }
+  },
+  {
+   "name": "GN20",
+   "field": "GOODS-N",
+   "id": 144,
+   "ra": 189.299608,
+   "dec": 62.370025,
+   "sep": 0.138,
+   "aka": [
+    "GN 20"
+   ],
+   "z": 4.055,
+   "z_type": "spec",
+   "ref": "Pope+2006/Daddi+2009 (pre-JWST); Colina+2023; Bik+2024; Ubler+2024",
+   "note": "Luminous dusty starburst (SMG) at z=4.055 in GOODS-N, resolved by MIRI/NIRSpec.",
+   "za": 5.42,
+   "m444": 21.736,
+   "zspec": null,
+   "selected": 0,
+   "rel": {
+    "1.0": {
+     "id": 155,
+     "sep": 0.148,
+     "za": 2.42,
+     "m444": 21.841,
+     "zspec": null,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "GS-9209",
+   "field": "GOODS-S",
+   "id": 56964,
+   "ra": 53.10817,
+   "dec": -27.82512,
+   "sep": 0.266,
+   "aka": [
+    "GS9209",
+    "CANDELS GS 9209"
+   ],
+   "z": 4.658,
+   "z_type": "spec",
+   "ref": "Carnall+2023 (Nature); Carnall+2020 (cand.)",
+   "note": "Massive quiescent galaxy at z=4.658, quenched at z~7; a benchmark early quiescent galaxy.",
+   "za": 4.66,
+   "m444": 22.854,
+   "zspec": null,
+   "selected": 1,
+   "rel": {
+    "0.999": {
+     "id": 60570,
+     "sep": 0.267,
+     "za": 4.66,
+     "m444": 22.823,
+     "zspec": null,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "RUBIES-UDS-QG-z7",
+   "field": "PRIMER-UDS",
+   "id": 75866,
+   "ra": 34.42961516,
+   "dec": -5.11231753,
+   "sep": 0.069,
+   "aka": [],
+   "z": 7.2758,
+   "z_type": "spec",
+   "ref": "Weibel+2024",
+   "note": "Most distant spectroscopically confirmed massive quiescent galaxy (z=7.28).",
+   "za": 7.22,
+   "m444": 24.644,
+   "zspec": 7.27,
+   "selected": 1,
+   "rel": {
+    "1.0": {
+     "id": 75876,
+     "sep": 0.066,
+     "za": 7.22,
+     "m444": 24.64,
+     "zspec": 7.27,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "JADES-GS-z7-01-QU",
+   "field": "GOODS-S",
+   "id": 106787,
+   "ra": 53.155083,
+   "dec": -27.801769,
+   "sep": 0.031,
+   "aka": [
+    "GS-z7-01-QU"
+   ],
+   "z": 7.29,
+   "z_type": "spec",
+   "ref": "Looser+2024 (Nature)",
+   "note": "'Mini-quenched' low-mass galaxy at z=7.3 that has recently stopped forming stars.",
+   "za": 7.42,
+   "m444": 27.808,
+   "zspec": 7.49,
+   "selected": 1,
+   "rel": {
+    "0.999": {
+     "id": 109126,
+     "sep": 0.027,
+     "za": 7.42,
+     "m444": 27.777,
+     "zspec": 7.3012,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "A2744-z7p9OD",
+   "field": "A2744",
+   "id": 4015,
+   "ra": 3.6045184,
+   "dec": -30.3804321,
+   "sep": 0.054,
+   "aka": [
+    "z7p9OD",
+    "A2744-z7p9"
+   ],
+   "z": 7.88,
+   "z_type": "spec",
+   "ref": "Morishita+2023 (GLASS-JWST XIV); Hashimoto+2023; Witten+2025",
+   "note": "Spectroscopically confirmed protocluster at z=7.88 behind Abell 2744; position = brightest member ZD2 (7-member centroid 3.603175, -30.381678).",
+   "za": 7.9,
+   "m444": 24.912,
+   "zspec": 7.8768,
+   "selected": 1,
+   "rel": {
+    "1.0": {
+     "id": 4781,
+     "sep": 0.048,
+     "za": 7.9,
+     "m444": 24.878,
+     "zspec": 7.8768,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "A2744-45924",
+   "field": "A2744",
+   "id": 2064,
+   "ra": 3.584758,
+   "dec": -30.34363,
+   "sep": 0.03,
+   "aka": [
+    "UNCOVER-45924"
+   ],
+   "z": 4.4655,
+   "z_type": "spec",
+   "ref": "Labbe+2024",
+   "note": "Extremely luminous little red dot at z=4.47 behind Abell 2744.",
+   "za": 4.66,
+   "m444": 22.229,
+   "zspec": 4.466,
+   "selected": 0,
+   "rel": {
+    "1.0": {
+     "id": 2442,
+     "sep": 0.035,
+     "za": 4.66,
+     "m444": 22.214,
+     "zspec": 4.4625,
+     "selected": 0
+    }
+   }
+  },
+  {
+   "name": "ZF-UDS-7329",
+   "field": "PRIMER-UDS",
+   "id": 50401,
+   "ra": 34.25587,
+   "dec": -5.23383,
+   "sep": 0.161,
+   "aka": [],
+   "z": 3.19,
+   "z_type": "spec",
+   "ref": "Glazebrook+2024 (Nature)",
+   "note": "Massive quiescent galaxy at z=3.2 whose stars formed at z~11; 'too old' challenge to LCDM.",
+   "za": 3.22,
+   "m444": 21.463,
+   "zspec": 3.1942,
+   "selected": 1,
+   "rel": {
+    "1.0": {
+     "id": 50701,
+     "sep": 0.16,
+     "za": 3.22,
+     "m444": 21.457,
+     "zspec": 3.1942,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "GN-28074",
+   "field": "GOODS-N",
+   "id": 20715,
+   "ra": 189.06458,
+   "dec": 62.27382,
+   "sep": 0.025,
+   "aka": [
+    "Rosetta Stone",
+    "JADES-GN-28074",
+    "GN-19549"
+   ],
+   "z": 2.26,
+   "z_type": "spec",
+   "ref": "Juodzbalis+2024 ('Rosetta Stone')",
+   "note": "Low-z little-red-dot analogue AGN at z=2.26 with deep Balmer/He I absorption.",
+   "za": 3.14,
+   "m444": 21.85,
+   "zspec": null,
+   "selected": 0,
+   "rel": {
+    "1.0": {
+     "id": 22361,
+     "sep": 0.026,
+     "za": 3.14,
+     "m444": 21.833,
+     "zspec": 2.259,
+     "selected": 0
+    }
+   }
+  },
+  {
+   "name": "RUBIES-EGS-49140",
+   "field": "CEERS",
+   "id": 17994,
+   "ra": 214.8922,
+   "dec": 52.8774,
+   "sep": 0.096,
+   "aka": [
+    "RUBIES-49140"
+   ],
+   "z": 6.68,
+   "z_type": "spec",
+   "ref": "de Graaff+2025 / Wang+2024 (RUBIES)",
+   "note": "Bright little red dot at z=6.68 with Balmer break and broad lines.",
+   "za": 6.98,
+   "m444": 23.95,
+   "zspec": 6.6839,
+   "selected": 1,
+   "rel": {
+    "1.0": {
+     "id": 18233,
+     "sep": 0.101,
+     "za": 6.96,
+     "m444": 23.942,
+     "zspec": 6.6839,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "RUBIES-EGS-49140",
+   "field": "EGS",
+   "id": 136791,
+   "ra": 214.8922,
+   "dec": 52.8774,
+   "sep": 0.096,
+   "aka": [
+    "RUBIES-49140"
+   ],
+   "z": 6.68,
+   "z_type": "spec",
+   "ref": "de Graaff+2025 / Wang+2024 (RUBIES)",
+   "note": "Bright little red dot at z=6.68 with Balmer break and broad lines.",
+   "za": 7.02,
+   "m444": 23.954,
+   "zspec": 6.6839,
+   "selected": 1,
+   "rel": {
+    "1.0": {
+     "id": 155048,
+     "sep": 0.102,
+     "za": 6.96,
+     "m444": 23.945,
+     "zspec": 6.6839,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "JADES-GS-z6-0",
+   "field": "GOODS-S",
+   "id": 53049,
+   "ra": 53.151385,
+   "dec": -27.819159,
+   "sep": 0.027,
+   "aka": [
+    "GS-z6-0"
+   ],
+   "z": 6.71,
+   "z_type": "spec",
+   "ref": "Witstok+2023 (Nature)",
+   "note": "z=6.71 galaxy with the 2175A carbonaceous-dust absorption bump.",
+   "za": 6.66,
+   "m444": 28.689,
+   "zspec": null,
+   "selected": 1,
+   "rel": {
+    "0.999": {
+     "id": 56337,
+     "sep": 0.032,
+     "za": 6.68,
+     "m444": 28.644,
+     "zspec": null,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "MoM-BH*-1",
+   "field": "PRIMER-UDS",
+   "id": 18859,
+   "ra": 34.3974841,
+   "dec": -5.1351163,
+   "sep": 0.016,
+   "aka": [
+    "MoM-BH-1"
+   ],
+   "z": 7.7569,
+   "z_type": "spec",
+   "ref": "Naidu+2025",
+   "note": "'Black hole star' little red dot at z=7.76 whose spectrum is dominated by dense gas around an accreting BH.",
+   "za": 26.66,
+   "m444": 25.829,
+   "zspec": 7.7569,
+   "selected": 0,
+   "rel": {
+    "1.0": {
+     "id": 18979,
+     "sep": 0.014,
+     "za": 26.66,
+     "m444": 25.844,
+     "zspec": 7.7569,
+     "selected": 0
+    }
+   }
+  },
+  {
+   "name": "A2744-YD4",
+   "field": "A2744",
+   "id": 4321,
+   "ra": 3.6038544,
+   "dec": -30.3822365,
+   "sep": 0.18,
+   "aka": [
+    "A2744_YD4",
+    "YD4"
+   ],
+   "z": 7.8758,
+   "z_type": "spec",
+   "ref": "Laporte+2017 (pre-JWST); Morishita+2023; Witten+2024",
+   "note": "Dusty z=7.88 galaxy (was z=8.38) in the A2744-z7p9OD protocluster core.",
+   "za": 7.94,
+   "m444": 24.969,
+   "zspec": null,
+   "selected": 1,
+   "rel": {
+    "1.0": {
+     "id": 5152,
+     "sep": 0.182,
+     "za": 7.94,
+     "m444": 24.889,
+     "zspec": null,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "GN10",
+   "field": "GOODS-N",
+   "id": 34452,
+   "ra": 189.139158,
+   "dec": 62.235667,
+   "sep": 0.163,
+   "aka": [
+    "GN 10"
+   ],
+   "z": 5.303,
+   "z_type": "spec",
+   "ref": "Riechers+2020 (pre-JWST); Sun+2024 (JADES)",
+   "note": "HST-dark submm galaxy at z=5.30 resolved by JWST/NIRCam.",
+   "za": 4.5,
+   "m444": 23.888,
+   "zspec": null,
+   "selected": 1,
+   "rel": {
+    "1.0": {
+     "id": 37197,
+     "sep": 0.165,
+     "za": 4.5,
+     "m444": 23.783,
+     "zspec": null,
+     "selected": 0
+    }
+   }
+  },
+  {
+   "name": "Cosmic Vine",
+   "field": "CEERS",
+   "id": 10283,
+   "ra": 214.86605,
+   "dec": 52.88426,
+   "sep": 0.016,
+   "aka": [],
+   "z": 3.434,
+   "z_type": "spec",
+   "ref": "Ito+2024",
+   "note": "Large-scale structure / forming cluster at z=3.44 hosting massive quiescent galaxies (position = quiescent Galaxy A).",
+   "za": 3.42,
+   "m444": 21.824,
+   "zspec": null,
+   "selected": 1,
+   "rel": {
+    "1.0": {
+     "id": 10363,
+     "sep": 0.014,
+     "za": 3.38,
+     "m444": 21.826,
+     "zspec": 3.448,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "Cosmic Vine",
+   "field": "EGS",
+   "id": 133229,
+   "ra": 214.86605,
+   "dec": 52.88426,
+   "sep": 0.016,
+   "aka": [],
+   "z": 3.434,
+   "z_type": "spec",
+   "ref": "Ito+2024",
+   "note": "Large-scale structure / forming cluster at z=3.44 hosting massive quiescent galaxies (position = quiescent Galaxy A).",
+   "za": 3.42,
+   "m444": 21.824,
+   "zspec": null,
+   "selected": 1,
+   "rel": {
+    "1.0": {
+     "id": 151216,
+     "sep": 0.014,
+     "za": 3.4,
+     "m444": 21.833,
+     "zspec": 3.448,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "AzTEC-1",
+   "field": "COSMOS",
+   "id": 892725,
+   "ra": 149.928579,
+   "dec": 2.493955,
+   "sep": 0.076,
+   "aka": [
+    "AzTEC1"
+   ],
+   "z": 4.341,
+   "z_type": "spec",
+   "ref": "Scott+2008 (pre-JWST); McKinney+2026",
+   "note": "Brightest submm galaxy in COSMOS (z=4.34); JWST candidate SMBH binary.",
+   "za": 3.8,
+   "m444": 22.341,
+   "zspec": 4.3409,
+   "selected": 1,
+   "rel": {
+    "1.0": {
+     "id": 812842,
+     "sep": 0.047,
+     "za": 3.82,
+     "m444": 22.344,
+     "zspec": null,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "GS-NDG-9422",
+   "field": "GOODS-S",
+   "id": 104358,
+   "ra": 53.12175,
+   "dec": -27.79763,
+   "sep": 0.037,
+   "aka": [
+    "GS9422",
+    "JADES-GS+53.12175-27.79763"
+   ],
+   "z": 5.943,
+   "z_type": "spec",
+   "ref": "Cameron+2024",
+   "note": "'Nebular-dominated' galaxy at z=5.94, possible top-heavy IMF / nebular continuum.",
+   "za": 5.94,
+   "m444": 26.93,
+   "zspec": 5.94,
+   "selected": 0,
+   "rel": {
+    "0.999": {
+     "id": 106513,
+     "sep": 0.038,
+     "za": 5.96,
+     "m444": 26.901,
+     "zspec": 5.9354,
+     "selected": 0
+    }
+   }
+  },
+  {
+   "name": "Virgil",
+   "field": "GOODS-S",
+   "id": 98663,
+   "ra": 53.158071,
+   "dec": -27.786309,
+   "sep": 0.111,
+   "aka": [],
+   "z": 6.6312,
+   "z_type": "spec",
+   "ref": "Iani+2024 (MIDIS); Rinaldi+2025",
+   "note": "Lyman-alpha emitter at z=6.63 that MIRI reveals as an obscured AGN / LRD.",
+   "za": 6.64,
+   "m444": 26.876,
+   "zspec": null,
+   "selected": 0,
+   "rel": {
+    "0.999": {
+     "id": 100130,
+     "sep": 0.109,
+     "za": 6.64,
+     "m444": 26.817,
+     "zspec": 6.6329,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "RUBIES-BLAGN-1",
+   "field": "PRIMER-UDS",
+   "id": 54104,
+   "ra": 34.24419037,
+   "dec": -5.24583353,
+   "sep": 0.153,
+   "aka": [],
+   "z": 3.1034,
+   "z_type": "spec",
+   "ref": "Wang+2024 (RUBIES)",
+   "note": "Infrared-luminous broad-line little red dot at z=3.1 with an ionized outflow.",
+   "za": 3.8,
+   "m444": 22.027,
+   "zspec": 3.1057,
+   "selected": 0,
+   "rel": {
+    "1.0": {
+     "id": 54426,
+     "sep": 0.152,
+     "za": 3.8,
+     "m444": 22.022,
+     "zspec": 3.1057,
+     "selected": 0
+    }
+   }
+  },
+  {
+   "name": "EGS-z11-R0",
+   "field": "CEERS",
+   "id": 16479,
+   "ra": 214.861708,
+   "dec": 52.86185,
+   "sep": 0.03,
+   "aka": [],
+   "z": 11.452,
+   "z_type": "spec",
+   "ref": "Rodighiero+2026",
+   "note": "Red, dust-rich galaxy at z=11.45 (a 'red monster' at cosmic dawn).",
+   "za": 11.46,
+   "m444": 27.655,
+   "zspec": 11.4428,
+   "selected": 1,
+   "rel": {
+    "1.0": {
+     "id": 16699,
+     "sep": 0.037,
+     "za": 11.36,
+     "m444": 27.671,
+     "zspec": 11.4428,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "EGS-z11-R0",
+   "field": "EGS",
+   "id": 135854,
+   "ra": 214.861708,
+   "dec": 52.86185,
+   "sep": 0.03,
+   "aka": [],
+   "z": 11.452,
+   "z_type": "spec",
+   "ref": "Rodighiero+2026",
+   "note": "Red, dust-rich galaxy at z=11.45 (a 'red monster' at cosmic dawn).",
+   "za": 11.5,
+   "m444": 27.696,
+   "zspec": 11.4428,
+   "selected": 1,
+   "rel": {
+    "1.0": {
+     "id": 154046,
+     "sep": 0.037,
+     "za": 11.36,
+     "m444": 27.663,
+     "zspec": 11.4428,
+     "selected": 1
+    }
+   }
+  },
+  {
+   "name": "GS-z9-0",
+   "field": "GOODS-S",
+   "id": 92528,
+   "ra": 53.1124351,
+   "dec": -27.7746258,
+   "sep": 0.035,
+   "aka": [
+    "JADES-GS-z9-0"
+   ],
+   "z": 9.4327,
+   "z_type": "spec",
+   "ref": "Curti+2025; Cameron+2023",
+   "note": "Bright z=9.43 galaxy with deep NIRSpec high-res spectroscopy (CNO abundances).",
+   "za": 9.44,
+   "m444": 27.403,
+   "zspec": 9.44,
+   "selected": 1,
+   "rel": {
+    "0.999": {
+     "id": 94323,
+     "sep": 0.032,
+     "za": 9.34,
+     "m444": 27.349,
+     "zspec": 9.4328,
+     "selected": 1
     }
    }
   }
