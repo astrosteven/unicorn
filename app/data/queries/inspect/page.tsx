@@ -22,6 +22,7 @@ import { InspectCard, INSPECT_STAMP_BANDS } from "@/app/data/inspect/page";
 import { precacheStamp } from "@/lib/fitsglStamp";
 import { FITSGL_BASE } from "@/app/data/_card/FitsglCutout";
 import { BASE_PATH, sidePath } from "@/lib/site";
+import { buildFitsTable } from "@/lib/fitsTable";
 import { SplitHandle, useSplitWidth } from "@/app/data/SplitHandle";
 
 type Row = {
@@ -551,21 +552,47 @@ function Inner() {
 
   // CSV export of the user's decisions (field, id, ra, dec, decision, notes; + in_upload if cross-matched).
   // + the Dense Basis columns (DB_COLS, blank where a field has no DB sidecar for the served release).
-  async function exportCsv() {
+  // Export the listed sources + decisions as CSV or FITS (one column spec for both).
+  async function exportTable(fmt: "csv" | "fits") {
     if (!rows || !query || query === "notfound") return;
-    const hasXm = !!xm;
     const dbVals = await dbValuesFor(rows.map(r => ({ field: r.field, id: r.id })));
-    const lines = [`field,obj_id,ra,dec,za,${REF_LABEL.m277},${REF_LABEL.m444},decision,weight,notes,last_edited_by,last_edited_at,notes_edited_by,notes_edited_at,${DB_COLS.map(dbLabel).join(",")}` + (hasXm ? ",in_upload" : "")];
-    for (const r of rows) {
-      const inUp = hasXm ? (xm!.matched.has(rowKey(r)) ? ",1" : ",0") : "";
-      const d = dbVals.get(rowKey(r));
-      const dbCells = DB_COLS.map(c => d?.[c] ?? "").join(",");
-      lines.push(`${r.field},${r.id},${r.ra ?? ""},${r.dec ?? ""},${r.za ?? ""},${r.m277 ?? ""},${r.m444 ?? ""},${r.decision},${r.weight ?? ""},"${(r.notes || "").replace(/"/g, '""')}",${r.editedBy ?? ""},${r.editedAt ?? ""},${r.notesBy ?? ""},${r.notesAt ?? ""},${dbCells}${inUp}`);
+    const S = (v: string | null | undefined) => v ?? "";
+    const cols: { name: string; type: "D" | "E" | "J" | "A"; get: (r: Row) => unknown }[] = [
+      { name: "field", type: "A", get: r => r.field },
+      { name: "obj_id", type: "J", get: r => r.id },
+      { name: "ra", type: "D", get: r => r.ra },
+      { name: "dec", type: "D", get: r => r.dec },
+      { name: "za", type: "E", get: r => r.za },
+      { name: REF_LABEL.m277, type: "E", get: r => r.m277 },
+      { name: REF_LABEL.m444, type: "E", get: r => r.m444 },
+      { name: "decision", type: "A", get: r => r.decision },
+      { name: "weight", type: "E", get: r => r.weight },
+      { name: "notes", type: "A", get: r => r.notes || "" },
+      { name: "last_edited_by", type: "A", get: r => S(r.editedBy) },
+      { name: "last_edited_at", type: "A", get: r => S(r.editedAt) },
+      { name: "notes_edited_by", type: "A", get: r => S(r.notesBy) },
+      { name: "notes_edited_at", type: "A", get: r => S(r.notesAt) },
+      ...DB_COLS.map(c => ({ name: dbLabel(c), type: "E" as const, get: (r: Row) => dbVals.get(rowKey(r))?.[c] ?? null })),
+      ...(xm ? [{ name: "in_upload", type: "J" as const, get: (r: Row) => (xm.matched.has(rowKey(r)) ? 1 : 0) }] : []),
+    ];
+    const base = `${(query.name || "query").replace(/[^a-z0-9]+/gi, "_")}_decisions`;
+    let blob: Blob;
+    if (fmt === "fits") {
+      const fc = cols.map(c => {
+        const values = rows.map(c.get);
+        const width = c.type === "A" ? Math.min(1000, Math.max(1, ...values.map(v => String(v ?? "").length))) : undefined;
+        return { name: c.name, type: c.type, width, values };
+      });
+      blob = new Blob([buildFitsTable(fc, rows.length, [`UNICORN saved query: ${query.name}`.slice(0, 70), "db_* = Dense Basis (log10); NaN where unavailable"]) as BlobPart], { type: "application/fits" });
+    } else {
+      const cell = (v: unknown) => { if (v == null || v === "") return ""; const t = String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+      const lines = [cols.map(c => c.name).join(","), ...rows.map(r => cols.map(c => cell(c.get(r))).join(","))];
+      blob = new Blob([lines.join("\n")], { type: "text/csv" });
     }
-    const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+    logUsage("download", { kind: `query_${fmt}`, n: rows.length });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `${(query.name || "query").replace(/[^a-z0-9]+/gi, "_")}_decisions.csv`;
+    a.download = `${base}.${fmt}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
@@ -598,7 +625,10 @@ function Inner() {
           <button onClick={viewTable} className="mono" title="Open these sources in Search's full results table (all columns, sortable, CSV/FITS download)"
             style={{ background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontSize: "0.72rem", padding: 0 }}>▦ view table</button>
           {"  ·  "}
-          <button onClick={() => void exportCsv()} className="mono" style={{ background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontSize: "0.72rem", padding: 0 }}>↓ export CSV</button>
+          ↓ download{" "}
+          <button onClick={() => void exportTable("csv")} className="mono" title="Download the sources + your decisions as CSV" style={{ background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontSize: "0.72rem", padding: 0 }}>CSV</button>
+          {" / "}
+          <button onClick={() => void exportTable("fits")} className="mono" title="Download the sources + your decisions as a FITS binary table" style={{ background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontSize: "0.72rem", padding: 0 }}>FITS</button>
 
         </span>
         {xlateNote && (
