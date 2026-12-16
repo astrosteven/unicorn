@@ -22,8 +22,8 @@ const NAV_LINKS: { href: string; label: string; min: Role | null; group: NavGrou
   { href: "/data/map",      label: "Explore",       min: "general", group: "general" },
   { href: "/data/search",   label: "Search",        min: "general", group: "general" },
   { href: "/data/queries",  label: "My Queries",    min: "general", group: "general" },
-  { href: "/data/review",   label: "Review",        min: "key",     group: "key" },
-  { href: "/data/inspect",  label: "Inspect",       min: "key",     group: "key" },
+  { href: "/data/review",   label: "Review",        min: "admin",   group: "key" },
+  { href: "/data/inspect",  label: "Inspect",       min: "admin",   group: "key" },
   { href: "/data/admin",    label: "Admin",         min: "admin",   group: "admin" },
 ];
 
@@ -240,12 +240,14 @@ function NeedsKeyAccess({ pathname }: { pathname: string }) {
     <Panel>
       <div style={{ fontSize: "2rem", marginBottom: "0.75rem" }} aria-hidden>🔑</div>
       <h1 className="page-title" style={{ fontSize: "1.5rem", color: "var(--text)", marginBottom: "0.75rem" }}>
-        This needs key access
+        This page is restricted
       </h1>
       <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", lineHeight: 1.6, marginBottom: "1.5rem" }}>
-        <span className="mono" style={{ color: "var(--text-dim)" }}>{pathname}</span> is limited to key
-        collaborators. Your account doesn&rsquo;t have that level yet — contact Steven Finkelstein if you
-        believe you should.
+        <span className="mono" style={{ color: "var(--text-dim)" }}>{pathname}</span> isn&rsquo;t available
+        on your account. Catalog sample vetting (Inspect / Review) feeds the released selection, so it is
+        limited to the catalog maintainer. To vet objects yourself, run a search, click
+        &ldquo;★ save query&rdquo;, and inspect it under My Queries — those decisions are yours (and anyone
+        you share the query with) and never change the catalog.
       </p>
       <Link href="/data" className="signout" style={{ textDecoration: "none" }}>← Back to Overview</Link>
     </Panel>

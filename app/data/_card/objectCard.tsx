@@ -579,6 +579,36 @@ export async function loadDb(fc: FieldConfig): Promise<Record<string, NumCol> | 
   return db;
 }
 
+// Download/export column name for a Dense Basis column (db_mass, db_mass_16, …, db_z).
+export function dbLabel(c: string): string { return `db_${c}`; }
+
+// Dense Basis values for a list of objects, keyed "field:id" → {mass, mass_16, …}. For downloads /
+// CSV exports: a field with no DB sidecar for its served release (all of v1.0 today) simply has no
+// entries → blank cells. Each field's sidecar is capped at 10 s so a stalled Corral fallback can't
+// hang a download.
+export async function dbValuesFor(objs: { field: string; id: number }[]): Promise<Map<string, Record<string, number | null>>> {
+  const out = new Map<string, Record<string, number | null>>();
+  const byField = new Map<string, Set<number>>();
+  for (const o of objs) { if (!byField.has(o.field)) byField.set(o.field, new Set()); byField.get(o.field)!.add(o.id); }
+  await Promise.all([...byField].map(async ([field, ids]) => {
+    const fc = SEARCH_FIELDS.find(f => f.field === field);
+    if (!fc) return;
+    const timeout = new Promise<null>(res => setTimeout(() => res(null), 10000));
+    const db = await Promise.race([loadDb(fc).catch(() => null), timeout]);
+    if (!db) return;
+    const { idx } = await loadField(fc).catch(() => ({ idx: null as null | Awaited<ReturnType<typeof loadField>>["idx"] }));
+    if (!idx) return;
+    for (let i = 0; i < idx.id.length; i++) {
+      const id = idx.id[i];
+      if (!ids.has(id)) continue;
+      const rec: Record<string, number | null> = {};
+      for (const c of DB_COLS) { const v = db[c]?.[i]; rec[c] = typeof v === "number" && Number.isFinite(v) ? v : null; }
+      out.set(`${field}:${id}`, rec);
+    }
+  }));
+  return out;
+}
+
 // Per-field campfire spec-z sidecar (<prefix>_specz_v<ver>.json[.gz]): a map obj_id ->
 // {z,q,cid,cf,sep}, lazy + cached. Absence (field with no spectra / sidecar not yet
 // deployed) resolves to an empty map, so callers just see "no spec-z".

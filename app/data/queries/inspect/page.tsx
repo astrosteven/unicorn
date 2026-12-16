@@ -13,7 +13,7 @@ import { logUsage } from "@/lib/usage";
 import { useSearchParams } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, type SavedQuery, type InspectDecision, type QueryMember } from "@/lib/supabase";
-import { SEARCH_FIELDS, loadField, loadDb, fetchObject, cachedIndex, translateIds, type SourceResult } from "@/app/data/_card/objectCard";
+import { SEARCH_FIELDS, loadField, loadDb, fetchObject, cachedIndex, translateIds, dbValuesFor, dbLabel, DB_COLS, type SourceResult } from "@/app/data/_card/objectCard";
 import { LabelChip, useLabelsTick } from "@/app/data/_card/LabelControls";
 import { labelFor, REF_LABEL } from "@/app/data/_card/objectCard";
 import { savedVersionFor } from "@/lib/catalogVersion";
@@ -524,6 +524,19 @@ function Inner() {
     window.open(`${BASE_PATH}${sidePath("/data/map")}?queued=1`, "_blank");
   }
 
+  // "view table": open the listed sources (honouring the show-filter) in Search's full results
+  // table — sortable, every column, CSV/FITS download — via Search's localStorage["searchQueue"]
+  // contract (?queue=1, new tab; the same handoff the map's "open in table" uses).
+  function viewTable() {
+    if (!shown.length || !query || query === "notfound") return;
+    const objects = shown.map(r => ({ field: r.field, id: r.id, ra: r.ra, dec: r.dec }));
+    try {
+      localStorage.setItem("searchQueue", JSON.stringify({ label: query.name, where: "query", ts: Date.now(), objects }));
+    } catch { /* quota */ }
+    logUsage("query_view_table", { n: objects.length });
+    window.open(`${BASE_PATH}${sidePath("/data/search")}?queue=1`, "_blank");
+  }
+
   function runXmatch() {
     if (!rows) return;
     const { coords, bad } = parseUploadList(xmText);
@@ -537,13 +550,17 @@ function Inner() {
   }
 
   // CSV export of the user's decisions (field, id, ra, dec, decision, notes; + in_upload if cross-matched).
-  function exportCsv() {
+  // + the Dense Basis columns (DB_COLS, blank where a field has no DB sidecar for the served release).
+  async function exportCsv() {
     if (!rows || !query || query === "notfound") return;
     const hasXm = !!xm;
-    const lines = [`field,obj_id,ra,dec,za,${REF_LABEL.m277},${REF_LABEL.m444},decision,weight,notes,last_edited_by,last_edited_at,notes_edited_by,notes_edited_at` + (hasXm ? ",in_upload" : "")];
+    const dbVals = await dbValuesFor(rows.map(r => ({ field: r.field, id: r.id })));
+    const lines = [`field,obj_id,ra,dec,za,${REF_LABEL.m277},${REF_LABEL.m444},decision,weight,notes,last_edited_by,last_edited_at,notes_edited_by,notes_edited_at,${DB_COLS.map(dbLabel).join(",")}` + (hasXm ? ",in_upload" : "")];
     for (const r of rows) {
       const inUp = hasXm ? (xm!.matched.has(rowKey(r)) ? ",1" : ",0") : "";
-      lines.push(`${r.field},${r.id},${r.ra ?? ""},${r.dec ?? ""},${r.za ?? ""},${r.m277 ?? ""},${r.m444 ?? ""},${r.decision},${r.weight ?? ""},"${(r.notes || "").replace(/"/g, '""')}",${r.editedBy ?? ""},${r.editedAt ?? ""},${r.notesBy ?? ""},${r.notesAt ?? ""}${inUp}`);
+      const d = dbVals.get(rowKey(r));
+      const dbCells = DB_COLS.map(c => d?.[c] ?? "").join(",");
+      lines.push(`${r.field},${r.id},${r.ra ?? ""},${r.dec ?? ""},${r.za ?? ""},${r.m277 ?? ""},${r.m444 ?? ""},${r.decision},${r.weight ?? ""},"${(r.notes || "").replace(/"/g, '""')}",${r.editedBy ?? ""},${r.editedAt ?? ""},${r.notesBy ?? ""},${r.notesAt ?? ""},${dbCells}${inUp}`);
     }
     const blob = new Blob([lines.join("\n")], { type: "text/csv" });
     const a = document.createElement("a");
@@ -578,7 +595,10 @@ function Inner() {
           {query && <>  ·  saved on v{query.catalog_version} · {(query.n_results ?? 0).toLocaleString()} sources</>}
           {prog && <>  ·  inspected {prog.total}/{rows!.length}  (<span style={{ color: "var(--green)" }}>{prog.keep}k</span>/<span style={{ color: "var(--amber)" }}>{prog.undecided}u</span>/<span style={{ color: "var(--red)" }}>{prog.remove}r</span>)</>}
           {"  ·  "}
-          <button onClick={exportCsv} className="mono" style={{ background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontSize: "0.72rem", padding: 0 }}>↓ export CSV</button>
+          <button onClick={viewTable} className="mono" title="Open these sources in Search's full results table (all columns, sortable, CSV/FITS download)"
+            style={{ background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontSize: "0.72rem", padding: 0 }}>▦ view table</button>
+          {"  ·  "}
+          <button onClick={() => void exportCsv()} className="mono" style={{ background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontSize: "0.72rem", padding: 0 }}>↓ export CSV</button>
 
         </span>
         {xlateNote && (

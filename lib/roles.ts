@@ -4,8 +4,10 @@
 //
 //   pending  — logged in, awaiting owner approval (no gated content)
 //   general  — Catalogs / Explore / Search
-//   key      — + Inspect / Review (and the app-level key features)
-//   admin    — everything + the /data/admin approval page
+//   key      — + the app-level key features (e.g. naming objects); NOT sample vetting
+//   admin    — everything: Inspect / Review (sample vetting, which feeds the catalog `selected`
+//              flag) + the /data/admin approval page. 2026-12-16: Inspect/Review moved key → admin
+//              so only Steven's decisions reach the selection (others vet via saved queries).
 //
 // Anonymous (not logged in) users may still see the PUBLIC_ROUTES below.
 import { useEffect, useState } from "react";
@@ -25,8 +27,8 @@ export const PUBLIC_ROUTES = ["/data/fields", "/data/readme"];
 
 // General tier adds these; key adds the two after; admin gets its own page too.
 const GENERAL_ROUTES = ["/data/catalogs", "/data/map", "/data/search", "/data/queries"];
-const KEY_ROUTES     = ["/data/inspect", "/data/review"];
-const ADMIN_ROUTES   = ["/data/admin"];
+const KEY_ROUTES: string[] = [];   // (Inspect / Review were key until 2026-12-16 — now admin)
+const ADMIN_ROUTES   = ["/data/admin", "/data/inspect", "/data/review"];
 
 // Does `pathname` fall under `base` (exact, or a nested sub-route)?
 function under(pathname: string, base: string): boolean {

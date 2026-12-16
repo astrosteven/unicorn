@@ -32,6 +32,8 @@ import {
   loadSpecz,
   loadDb,
   DB_COLS,
+  dbLabel,
+  dbValuesFor,
   loadLabels,
   fetchObject,
   corralBase,
@@ -1153,7 +1155,7 @@ export default function SearchPage() {
     let raw: string | null = null;
     try { raw = localStorage.getItem("searchQueue"); } catch { return; }
     if (!raw) return;
-    let q: { label?: string; ts?: number; objects?: { field: string; id: number; ra: number | null; dec: number | null }[] };
+    let q: { label?: string; ts?: number; where?: string; objects?: { field: string; id: number; ra: number | null; dec: number | null }[] };
     try { q = JSON.parse(raw); } catch { return; }
     if (!q || !Array.isArray(q.objects) || !q.objects.length) return;
     if (typeof q.ts === "number" && Date.now() - q.ts > SEARCH_QUEUE_MAX_AGE_MS) return;
@@ -1197,7 +1199,7 @@ export default function SearchPage() {
       if (cancelled) return;
       commitMatches(all, [], [], (n) => n === 0
         ? `No matched sources for "${label}".`
-        : `${n.toLocaleString()} source${n === 1 ? "" : "s"} in the MSA quadrants${n > CAP ? ` — showing first ${CAP}` : ""}.`);
+        : `${n.toLocaleString()} source${n === 1 ? "" : "s"} ${q.where ? `from "${label}"` : "in the MSA quadrants"}${n > CAP ? ` — showing first ${CAP}` : ""}.`);
       // Success — now it's safe to clear the handoff so a manual reload doesn't re-trigger it.
       try { localStorage.removeItem("searchQueue"); } catch { /* ignore */ }
     })().catch(() => { if (!cancelled) setStatus("idle"); });
@@ -2542,11 +2544,11 @@ export default function SearchPage() {
             {/* Login-only handoffs (visual inspector, saved queries) — not on the public SPAM site. On the
                 Roman side they open the Roman inspector / My Queries (sidePath). */}
             {!IS_SPAM && <>
-            <button onClick={sendToInspector} className="mono"
+            {role === "admin" && <button onClick={sendToInspector} className="mono"
               title="Open these matched objects in the visual inspector"
               style={{ marginLeft: "8px", background: "var(--accent-dim)", color: "var(--accent2)", border: "1px solid rgba(239,159,205,0.3)", borderRadius: "5px", padding: "7px 14px", fontSize: "0.75rem", cursor: "pointer" }}>
               ⇢ inspect these ({Math.min(queryTotal, INSPECT_HANDOFF_CAP).toLocaleString()})
-            </button>
+            </button>}
             <button onClick={saveQuery} className="mono"
               title={session ? "Save this query to your private list for later personal inspection" : "Sign in (Access Data) to save queries"}
               style={{ marginLeft: "8px", background: "var(--accent-dim)", color: "var(--amber)", border: "1px solid rgba(240,192,112,0.3)", borderRadius: "5px", padding: "7px 14px", fontSize: "0.75rem", cursor: "pointer", opacity: session ? 1 : 0.6 }}>
@@ -2708,7 +2710,17 @@ const DL_COLS: { key: string; label: string; get: (s: SourceResult) => unknown }
   { key: "A_IMAGE",     label: "a_image",     get: s => s.row["A_IMAGE"] },
   { key: "B_IMAGE",     label: "b_image",     get: s => s.row["B_IMAGE"] },
   { key: "DETECTCAT",   label: "detectcat",   get: s => s.row["DETECTCAT"] },
+  // Dense Basis physical properties (db_mass, …; log10). Filled by attachDb() at download time;
+  // blank where the field has no DB sidecar for the served release (all of v1.0 until the new files).
+  ...DB_COLS.map(c => ({ key: `DB_${c}`, label: dbLabel(c), get: (s: SourceResult) => s.db?.[c] ?? null })),
 ];
+// Attach each row's Dense Basis values (s.db) so the DB_ download columns fill in.
+async function attachDb(rows: SourceResult[]): Promise<SourceResult[]> {
+  const need = rows.filter(s => !s.db && Number.isFinite(Number(s.row["ID"])));
+  if (!need.length) return rows;
+  const vals = await dbValuesFor(need.map(s => ({ field: s.field, id: Number(s.row["ID"]) })));
+  return rows.map(s => s.db ? s : { ...s, db: vals.get(`${s.field}:${Number(s.row["ID"])}`) ?? null });
+}
 // Separation from the searched position (cone search / Upload-List RA/Dec). Not a checkbox:
 // appended automatically to CSV/FITS whenever the downloaded rows carry it.
 const SEP_DL = { key: "SEP_ARCSEC", label: "sep_arcsec", get: (s: SourceResult) => s.row["SEP_ARCSEC"] };
@@ -2859,7 +2871,7 @@ function DownloadControls({ resolveRows, count, note }: {
       // Per-filter flux columns require real per-object detail; scalar columns come
       // straight from the retained index (so the full list downloads instantly).
       const needDetail = groups.kron || groups.aper || groups.fwhm;
-      const rows = await resolveRows(needDetail);
+      const rows = await attachDb(await resolveRows(needDetail));
       if (!rows.length) return;
       logUsage("download", { kind: fmt, n: rows.length });
       if (fmt === "fits") downloadBlob(new Blob([buildFITS(rows, keys, groups) as BlobPart], { type: "application/fits" }), `unicorn_search_${rows.length}.fits`);

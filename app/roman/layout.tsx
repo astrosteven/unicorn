@@ -14,7 +14,7 @@ import { canJwst, canRoman } from "@/lib/access";
 import SideSwitch, { ROMAN_PURPLE } from "@/app/SideSwitch";
 import { RomanReleaseNotice } from "@/app/data/RomanReleaseMenu";
 
-// Same tiers as the JWST nav: Search / My Queries for approved users, Inspect for key + admin.
+// Same tiers as the JWST nav: Search / My Queries for approved users, Inspect for admin only (sample vetting).
 const NAV: { href: string; label: string; key?: boolean }[] = [
   { href: "/roman", label: "Overview" },
   { href: "/roman/map", label: "Explore" },
