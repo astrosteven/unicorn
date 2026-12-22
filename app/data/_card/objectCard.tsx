@@ -566,15 +566,20 @@ export async function loadDb(fc: FieldConfig): Promise<Record<string, NumCol> | 
     const override = dataOverride();
     const name = `${fc.prefix}_db_v${fc.version}.json`;
     const primary = override ? `${override}/${fieldCatDir(fc)}/web` : INDEX_BASE;
+    // 2026-12-22: bundle only. The old Corral fallback for a sidecar that doesn't exist (all of v1.0)
+    // took ~19 s per try on a slow Corral → runT's 12 s timeout → 5 retries, and the null was never
+    // cached, so EVERY card (and every precache) waited ~1 min → queues barely loaded.
     try {
-      return await fetchJsonMaybeGz(`${primary}/${name}`);
-    } catch {
-      if (!override) { try { return await fetchJsonMaybeGz(`${CORRAL_DEFAULT}/${fieldCatDir(fc)}/web/${name}`); } catch {} }
-      return null;
+      return { db: await fetchJsonMaybeGz(`${primary}/${name}`) as Record<string, NumCol>, definitive: true };
+    } catch (e) {
+      const notFound = /-> (403|404)\b/.test(String((e as Error)?.message ?? e));
+      return { db: null, definitive: notFound };
     }
-  })();
+  })().then(r => {
+    if (r.db || r.definitive) _dbCache[fc.field] = r.db;   // a timeout/network error stays uncached → retried
+    return r.db;
+  });
   const db = await _dbPromise[fc.field];
-  if (db) _dbCache[fc.field] = db;   // cache only success; a null (transient stall) must not poison the field
   delete _dbPromise[fc.field];
   return db;
 }
