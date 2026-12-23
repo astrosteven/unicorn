@@ -12,8 +12,9 @@ export const V10_FIELDS = new Set<string>(["GOODS-N", "NGDEEP", "CEERS", "EGS", 
 // the Dec-2026 release was renamed v1.0 → v0.999 on 2026-12-14 (Corral Legacy/GOODSS/v0.999, R2,
 // index files) because GOODS-S is being rebuilt as a tiled field that will become its real v1.0.
 // When that lands: drop GOODS-S from here (and from SAVED_ALIAS below) and add the new files.
-export const CURRENT_LABEL: Record<string, string> = { "GOODS-S": "0.999" };
-/** The label of a field's current release ("1.0", or e.g. "0.999" for GOODS-S). */
+// GOODS-N: same rename on 2026-12-23 (Corral Legacy/GOODSN/v0.999, R2, index files).
+export const CURRENT_LABEL: Record<string, string> = { "GOODS-S": "0.999", "GOODS-N": "0.999" };
+/** The label of a field's current release ("1.0", or e.g. "0.999" for GOODS-S / GOODS-N). */
 export const currentVersionOf = (field: string): string => CURRENT_LABEL[field] ?? "1.0";
 const VERSION_KEY = "unicorn_catalog_version";
 // Roman fields have their own fixed release (no v1.0/v0.99 menu) — field name → version, from the
@@ -64,9 +65,9 @@ export function encodeSavedVersion(fields: string[]): string {
   if (vs.length && vs.every(v => v === vs[0])) return vs[0];
   return fields.map((f, i) => `${f}:${vs[i]}`).join(",");
 }
-// Saved queries recorded before the 2026-12-14 GOODS-S rename say "1.0" for GOODS-S ids that are now
-// labelled v0.999 (same catalog, same ids). Remove with CURRENT_LABEL's GOODS-S entry.
-const SAVED_ALIAS: Record<string, Record<string, string>> = { "GOODS-S": { "1.0": "0.999" } };
+// Saved queries recorded before the GOODS-S (2026-12-14) / GOODS-N (2026-12-23) renames say "1.0" for
+// ids that are now labelled v0.999 (same catalog, same ids). Remove with the CURRENT_LABEL entry.
+const SAVED_ALIAS: Record<string, Record<string, string>> = { "GOODS-S": { "1.0": "0.999" }, "GOODS-N": { "1.0": "0.999" } };
 export function savedVersionFor(catalogVersion: string | null | undefined, field: string): string {
   const v = savedVersionRaw(catalogVersion, field);
   return SAVED_ALIAS[field]?.[v] ?? v;
