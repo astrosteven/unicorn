@@ -14,7 +14,8 @@ export const V10_FIELDS = new Set<string>(["GOODS-N", "NGDEEP", "CEERS", "EGS", 
 // When that lands: drop GOODS-S from here (and from SAVED_ALIAS below) and add the new files.
 // GOODS-N: same rename on 2026-12-23 (Corral Legacy/GOODSN/v0.999, R2, index files); its CAMPFIRE
 // rebuild will be the new v1.0. GOODS-S's tiled CAMPFIRE v1.0 landed 2026-12-24 → back to "1.0".
-export const CURRENT_LABEL: Record<string, string> = { "GOODS-N": "0.999" };
+// NGDEEP: renamed v1.0 → v0.999 on 2026-12-24 (Steven: NGDEEP has no v1.0).
+export const CURRENT_LABEL: Record<string, string> = { "GOODS-N": "0.999", "NGDEEP": "0.999" };
 /** The label of a field's current release ("1.0", or e.g. "0.999" for GOODS-S / GOODS-N). */
 export const currentVersionOf = (field: string): string => CURRENT_LABEL[field] ?? "1.0";
 const VERSION_KEY = "unicorn_catalog_version";
@@ -70,7 +71,7 @@ export function encodeSavedVersion(fields: string[]): string {
 // ids that are now labelled v0.999 (same catalog, same ids). Remove with the CURRENT_LABEL entry.
 // (GOODS-S's alias was dropped 2026-12-24: its old saves were relabelled "GOODS-S:0.999" by
 // supabase/goodss_v0999.sql, and a GOODS-S "1.0" now means the new tiled v1.0.)
-const SAVED_ALIAS: Record<string, Record<string, string>> = { "GOODS-N": { "1.0": "0.999" } };
+const SAVED_ALIAS: Record<string, Record<string, string>> = { "GOODS-N": { "1.0": "0.999" }, "NGDEEP": { "1.0": "0.999" } };
 export function savedVersionFor(catalogVersion: string | null | undefined, field: string): string {
   const v = savedVersionRaw(catalogVersion, field);
   return SAVED_ALIAS[field]?.[v] ?? v;
