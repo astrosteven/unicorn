@@ -41,7 +41,7 @@ function H3({ children }: { children: React.ReactNode }) {
 }
 
 function P({ children }: { children: React.ReactNode }) {
-  return <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", lineHeight: 1.7, margin: "0 0 0.9rem" }}>{children}</p>;
+  return <p className="m-text" style={{ color: "var(--text-muted)", fontSize: "0.9rem", lineHeight: 1.7, margin: "0 0 0.9rem" }}>{children}</p>;
 }
 
 // Inline monospace code chip
@@ -54,7 +54,7 @@ function DefList({ items }: { items: [React.ReactNode, React.ReactNode][] }) {
   return (
     <ul style={{ listStyle: "none", padding: 0, margin: "0 0 1rem", display: "flex", flexDirection: "column", gap: "6px" }}>
       {items.map((it, i) => (
-        <li key={i} style={{ fontSize: "0.86rem", color: "var(--text-muted)", lineHeight: 1.6, paddingLeft: "14px", borderLeft: "2px solid var(--border)" }}>
+        <li key={i} className="m-text" style={{ fontSize: "0.86rem", color: "var(--text-muted)", lineHeight: 1.6, paddingLeft: "14px", borderLeft: "2px solid var(--border)" }}>
           {it[0]} — {it[1]}
         </li>
       ))}
@@ -74,7 +74,7 @@ const td: React.CSSProperties = {
 
 export default function ReadmePage() {
   return (
-    <main style={{ padding: "3rem 2rem", maxWidth: "920px", margin: "0 auto" }}>
+    <main className="m-main" style={{ padding: "3rem 2rem", maxWidth: "920px", margin: "0 auto" }}>
 
       {/* Header */}
       <div style={{ marginBottom: "1.5rem" }}>

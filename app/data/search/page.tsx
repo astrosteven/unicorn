@@ -2016,7 +2016,7 @@ export default function SearchPage() {
   }
 
   return (
-    <main style={{ padding: "3rem 2rem", maxWidth: "960px", margin: "0 auto" }}>
+    <main className="m-main" style={{ padding: "3rem 2rem", maxWidth: "960px", margin: "0 auto" }}>
 
       {/* Data-release note (Steven's wording, 2026-12-03; both UNICORN and SPAM). */}
       <div role="note" style={{
@@ -2049,7 +2049,7 @@ export default function SearchPage() {
       </div>
 
       {/* Search card */}
-      <div className="card-bright" style={{ padding: "1.5rem", marginBottom: "2rem" }}>
+      <div className="card-bright m-pad" style={{ padding: "1.5rem", marginBottom: "2rem" }}>
 
         {/* Mode tabs + catalog release (applies to every search mode) */}
         <div style={{ display: "flex", alignItems: "center", gap: "4px", marginBottom: "1.5rem", flexWrap: "wrap" }}>
@@ -2652,8 +2652,8 @@ export default function SearchPage() {
                     <tr ref={cardRef}>
                       <td colSpan={9 + queryCols.length} style={{ padding: "0.5rem 0.75rem 1rem", background: "rgba(176,124,198,0.04)" }}>
                         {queryCard && queryCard.field === r.fc.field && queryCard.row["ID"] === r.id
-                          ? <ResultCard key={queryCardId ?? undefined} src={queryCard} />
-                          : <div style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-muted)", fontFamily: "'Space Mono', monospace", fontSize: "0.8rem" }}>Loading…</div>}
+                          ? <div className="m-cardcell"><ResultCard key={queryCardId ?? undefined} src={queryCard} /></div>
+                          : <div className="m-cardcell" style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-muted)", fontFamily: "'Space Mono', monospace", fontSize: "0.8rem" }}>Loading…</div>}
                       </td>
                     </tr>
                   )}

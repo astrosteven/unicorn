@@ -706,7 +706,7 @@ function Inner() {
         )}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: `${tableW}px 14px minmax(0, 1fr)`, gap: "0.4rem", alignItems: "start" }}>
+      <div className="m-split" style={{ display: "grid", gridTemplateColumns: `${tableW}px 14px minmax(0, 1fr)`, gap: "0.4rem", alignItems: "start" }}>
         {/* sortable queue table */}
         <div className="card" style={{ padding: 0, maxHeight: "calc(100vh - 170px)", overflow: "auto", position: "sticky", top: "84px" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Space Mono', monospace", fontSize: "0.72rem" }}>

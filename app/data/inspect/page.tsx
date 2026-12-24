@@ -510,7 +510,7 @@ function Inspector({ email }: { email: string }) {
       {loadErr && <div className="mono" style={{ color: "var(--red)", fontSize: "0.78rem", marginBottom: "0.8rem" }}>{loadErr}</div>}
 
       {/* Two panes */}
-      <div style={{ display: "grid", gridTemplateColumns: `${tableW}px 14px minmax(0, 1fr)`, gap: "0.4rem", alignItems: "start" }}>
+      <div className="m-split" style={{ display: "grid", gridTemplateColumns: `${tableW}px 14px minmax(0, 1fr)`, gap: "0.4rem", alignItems: "start" }}>
         {/* LEFT: queue table */}
         <div className="card" style={{ padding: 0, maxHeight: "calc(100vh - 220px)", overflow: "auto", position: "sticky", top: "84px" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Space Mono', monospace", fontSize: "0.72rem" }}>

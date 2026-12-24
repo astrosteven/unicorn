@@ -111,7 +111,7 @@ function UnicornDataLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column" }}>
-      <nav style={{
+      <nav className="site-nav" style={{
         borderBottom: "1px solid var(--border)",
         padding: "10px clamp(1.25rem, 4vw, 2.5rem)",
         minHeight: "64px",
@@ -128,8 +128,8 @@ function UnicornDataLayout({ children }: { children: React.ReactNode }) {
         top: 0,
         zIndex: 10,
       }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
-          <Link href="/data" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: "10px" }}>
+        <div className="site-nav-left" style={{ display: "flex", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
+          <Link href="/data" className="site-nav-brand" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: "10px" }}>
             <Image src={`${BASE_PATH}/logo.png`} alt="UNICORN" width={30} height={30} style={{ objectFit: "contain" }} />
             <span className="mono" style={{
               fontSize: "1.05rem", fontWeight: 700, letterSpacing: "0.12em",
@@ -141,12 +141,14 @@ function UnicornDataLayout({ children }: { children: React.ReactNode }) {
               UNICORN
             </span>
           </Link>
-          {seg("general", "navseg")}
-          {hasKey && <span className="navseg-label">key</span>}
-          {seg("key", "navseg key")}
+          <div className="site-nav-links" style={{ display: "flex", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
+            {seg("general", "navseg")}
+            {hasKey && <span className="navseg-label">key</span>}
+            {seg("key", "navseg key")}
+          </div>
         </div>
         {/* Admin lives with the account controls (top-right), out of the science-tab flow. */}
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+        <div className="site-nav-right" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           {romanOk && <SideSwitch side="jwst" />}
           {meets(role, "admin") && (
             <Link href="/data/admin" className={isActive("/data/admin") ? "navlink active" : "navlink"}

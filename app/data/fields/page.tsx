@@ -153,7 +153,7 @@ export default function FieldsPage() {
   const parent = fieldOf(prefixOf(field));
 
   return (
-    <main style={{ padding: "3rem 2rem", maxWidth: "1100px", margin: "0 auto" }}>
+    <main className="m-main" style={{ padding: "3rem 2rem", maxWidth: "1100px", margin: "0 auto" }}>
 
       {/* Header */}
       <div style={{ marginBottom: "2.5rem" }}>
@@ -167,10 +167,10 @@ export default function FieldsPage() {
         </p>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "240px 1fr", gap: "1.5rem", alignItems: "start" }}>
+      <div className="m-stack" style={{ display: "grid", gridTemplateColumns: "240px 1fr", gap: "1.5rem", alignItems: "start" }}>
 
         {/* Field list */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+        <div className="m-fieldlist" style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
           {GROUPED.map(g => (
             <div key={g.field} style={{ display: "flex", flexDirection: "column", gap: "6px", marginBottom: "8px" }}>
               <div className="mono" style={{ fontSize: "0.66rem", letterSpacing: "0.14em", color: "var(--text-dim)", padding: "0 2px", textTransform: "uppercase" }}>
@@ -200,7 +200,7 @@ export default function FieldsPage() {
               }}>
                 {f.name}
               </div>
-              <div style={{ fontSize: "0.72rem", color: "var(--text-dim)", marginTop: "2px" }}>
+              <div className="m-label" style={{ fontSize: "0.72rem", color: "var(--text-dim)", marginTop: "2px" }}>
                 {f.area}
                 {n?.within ? ` · within ${n.within}` : g.items.length > 1 ? " · full field" : ""}
               </div>
@@ -229,9 +229,9 @@ export default function FieldsPage() {
               <h2 style={{ fontFamily: "var(--serif)", fontSize: "1.35rem", fontWeight: 600, letterSpacing: "-0.015em", color: "var(--accent)", marginBottom: "4px" }}>
                 {field.name}
               </h2>
-              <p style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>{field.full}</p>
+              <p className="m-text" style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>{field.full}</p>
               {note?.about && (
-                <div style={{
+                <div className="m-text" style={{
                   marginTop: "0.85rem", padding: "0.7rem 0.9rem", borderRadius: "6px",
                   background: "rgba(176,124,198,0.08)", border: "1px solid var(--border)",
                   borderLeft: "3px solid var(--accent)", fontSize: "0.83rem", lineHeight: 1.5, color: "var(--text)",
@@ -241,7 +241,7 @@ export default function FieldsPage() {
               )}
             </div>
 
-            <div style={{
+            <div className="m-text" style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
               gap: "12px 24px",

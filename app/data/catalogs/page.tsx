@@ -430,7 +430,7 @@ export default function CatalogsPage() {
                     transition: "background 0.15s",
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+                  <div className="m-wrap" style={{ display: "flex", alignItems: "center", gap: "16px" }}>
                     <span style={{
                       fontFamily: "var(--serif)",
                       fontSize: "1.15rem",
@@ -524,7 +524,7 @@ export default function CatalogsPage() {
                       </div>
                     )}
                     {field.available && files.map((f, idx) => (
-                      <div key={f.file} style={{
+                      <div key={f.file} className="m-filerow" style={{
                         padding: "0.7rem 1.25rem",
                         display: "grid",
                         gridTemplateColumns: "200px 1fr 80px auto",
@@ -537,10 +537,10 @@ export default function CatalogsPage() {
                           {f.label}
                         </span>
                         <div>
-                          <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                          <div className="m-text" style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
                             {f.desc}
                           </div>
-                          <div className="mono" style={{ fontSize: "0.7rem", color: "var(--text-dim)", marginTop: "2px" }}>
+                          <div className="mono" style={{ fontSize: "0.7rem", color: "var(--text-dim)", marginTop: "2px", overflowWrap: "anywhere" }}>
                             {f.file}
                             {f.ext && <span style={{ color: "var(--accent-dim)", marginLeft: "8px" }}>{f.ext} ext</span>}
                           </div>
@@ -562,7 +562,7 @@ export default function CatalogsPage() {
   );
 
   return (
-    <main style={{ padding: "3rem 2rem", maxWidth: "960px", margin: "0 auto" }}>
+    <main className="m-main" style={{ padding: "3rem 2rem", maxWidth: "960px", margin: "0 auto" }}>
 
       {/* Header */}
       <div style={{ marginBottom: "2.5rem" }}>
@@ -611,7 +611,7 @@ export default function CatalogsPage() {
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
           {PROJECT_FILES.map(f => (
-            <div key={f.href} className="card" style={{
+            <div key={f.href} className="card m-projrow" style={{
               padding: "0.9rem 1.25rem",
               display: "grid",
               gridTemplateColumns: "180px 1fr auto",
@@ -621,7 +621,7 @@ export default function CatalogsPage() {
               <span className="mono" style={{ fontSize: "0.82rem", color: "var(--accent)", fontWeight: 700 }}>
                 {f.label}
               </span>
-              <span style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
+              <span className="m-text" style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
                 {f.desc}
               </span>
               <DownloadButton href={f.href} available={true} />

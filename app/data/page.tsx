@@ -59,7 +59,7 @@ export const FIELDS: Field[] = FIELDS_V099.map(f =>
 
 export default function DataOverview() {
   return (
-    <main style={{ padding: "3rem 2rem", maxWidth: "920px", margin: "0 auto" }}>
+    <main className="m-main" style={{ padding: "3rem 2rem", maxWidth: "920px", margin: "0 auto" }}>
 
       <div style={{ marginBottom: "3rem" }}>
         <h1 className="page-title" style={{ fontSize: "2rem", color: "var(--text)", marginBottom: "8px" }}>
@@ -103,7 +103,7 @@ export default function DataOverview() {
                 {field.available ? `v${field.version}` : "coming soon"}
               </span>
             </div>
-            <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+            <div className="m-text" style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
               Sources: <span className="mono" style={{ color: "var(--text)" }}>{field.sources}</span>
             </div>
           </div>
@@ -126,7 +126,7 @@ export default function DataOverview() {
         <p className="mono" style={{ fontSize: "0.75rem", color: "var(--accent)", marginBottom: "5px", letterSpacing: "0.08em" }}>
           FIRST DATA RELEASE
         </p>
-        <p style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
+        <p className="m-text" style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
           All nine fields — CEERS, EGS, GOODS-S, GOODS-N, A2744, NGDEEP, COSMOS, PRIMER-COSMOS, and PRIMER-UDS — are now live and searchable via the{" "}
           <span className="mono" style={{ color: "var(--accent)" }}>Query</span> page.
           The remaining fields are being prepared — check back for downloadable catalogs, field maps, and object pages.

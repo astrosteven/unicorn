@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./mobile.css";
 import { IS_SPAM } from "@/lib/site";
 import SpamShell from "./SpamShell";
 import SideHaze from "./SideHaze";

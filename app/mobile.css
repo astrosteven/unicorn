@@ -1,0 +1,81 @@
+/* Phone layout (≤700 px). Imported by app/layout.tsx after the theme sheet, so it applies to both
+   the UNICORN build (globals.css) and the SPAM build (globals-spam.css swapped in). Desktop is untouched:
+   apart from the overflow guard below (which globals.css already sets), every rule sits inside the media query. Much of the site is styled with inline style={{…}},
+   so overrides here need !important; the hooks are the m-* / site-nav class names added in the pages. */
+
+/* Never let one wide child widen the page (iOS would zoom the whole page out to fit it). */
+html, body { overflow-x: clip; max-width: 100%; }
+
+@media (max-width: 700px) {
+  html, body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+  /* ---- Top nav (landing, data area, SPAM): logo + account controls on row 1, the page links on
+     row 2 as one horizontally scrollable strip, so every tab stays reachable on a narrow screen. ---- */
+  .site-nav {
+    height: auto !important; min-height: 0 !important;
+    padding: 8px 12px !important;
+    flex-wrap: wrap !important; row-gap: 6px !important; column-gap: 8px !important;
+  }
+  /* Not sticky on phones: a two-row bar would eat the screen and cover the pages' own sticky bars. */
+  .site-nav { position: relative !important; }
+  .site-nav-left { display: contents !important; }
+  .site-nav-brand { order: 0; }
+  .site-nav-right { order: 1; margin-left: auto; }
+  .site-nav-links {
+    order: 2; flex: 1 0 100%; min-width: 0;
+    display: flex !important; flex-wrap: nowrap !important; align-items: center; gap: 8px !important;
+    overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    margin: 0 -12px; padding: 2px 12px 4px;
+  }
+  .site-nav-links::-webkit-scrollbar { display: none; }
+  .site-nav-links > * { flex-shrink: 0; }
+  .navlink, .signout {
+    display: inline-flex; align-items: center; min-height: 40px;
+    padding: 8px 14px; font-size: 0.85rem; white-space: nowrap;
+  }
+  .navseg .navlink { padding: 8px 12px; }
+  .site-nav .btn { min-height: 40px; }
+
+  /* ---- Page containers: trim the 2 rem side gutters so text gets the width. ---- */
+  .m-main { padding: 1.75rem 1rem 2.5rem !important; }
+  .m-section { padding-left: 1rem !important; padding-right: 1rem !important; }
+  .m-hero { padding: 2.5rem 1rem 3rem !important; }
+  .m-pad { padding: 1rem !important; }
+  .m-main { overflow-wrap: break-word; }
+  .m-main code { overflow-wrap: anywhere; }
+
+  /* ---- Grids: fixed multi-column layouts collapse to one column. ---- */
+  .m-stack { grid-template-columns: 1fr !important; }
+  .m-two { grid-template-columns: 1fr 1fr !important; }
+  /* Fields page: the catalog picker becomes a compact two-column grid above the viewer. */
+  .m-fieldlist { display: grid !important; grid-template-columns: 1fr 1fr; gap: 4px 10px !important; }
+  .m-fieldlist > div { margin-bottom: 4px !important; }
+
+  /* Rows of "label | description | size | download": label and description take full width,
+     size + button share the last line. */
+  .m-filerow { grid-template-columns: 1fr auto !important; gap: 4px 12px !important; }
+  .m-filerow > :nth-child(1), .m-filerow > :nth-child(2) { grid-column: 1 / -1; }
+  .m-filerow > :nth-child(3) { text-align: left !important; }
+  /* "label | description | button": label full width, description + button below. */
+  .m-projrow { grid-template-columns: 1fr auto !important; gap: 6px 12px !important; }
+  .m-projrow > :nth-child(1) { grid-column: 1 / -1; }
+
+  /* Inspectors (table | drag handle | object card): stack the table above the card, drop the handle. */
+  .m-split { grid-template-columns: minmax(0, 1fr) !important; }
+  .m-split > :nth-child(1) { position: static !important; max-height: 45vh !important; }
+  .m-split > :nth-child(2) { display: none !important; }
+  .m-split > :nth-child(3) > .card:first-child { top: 0 !important; }
+
+  .m-wrap { flex-wrap: wrap !important; row-gap: 6px !important; }
+
+  /* ---- Readable body text: small inline sizes (0.72–0.85 rem ≈ 12–14 px) up to ~15 px. ---- */
+  .m-text { font-size: 0.9rem !important; line-height: 1.55 !important; }
+  .m-label { font-size: 0.74rem !important; }
+
+  /* The object card opened inside the (horizontally scrolling) Search results table: pin it to the
+     visible width so it doesn't stretch to the full table width and need sideways scrolling. */
+  .m-cardcell { position: sticky; left: 0; width: calc(100vw - 3.5rem - 2px); }
+
+  /* Cards don't lift on tap (hover sticks on iOS). */
+  .card:hover { transform: none; }
+}

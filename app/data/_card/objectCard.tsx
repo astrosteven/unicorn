@@ -1339,7 +1339,7 @@ export function ResultCard({ src }: { src: SourceResult }) {
   });
 
   return (
-    <div className="card-bright" style={{ padding: "1.25rem", marginBottom: "12px" }}>
+    <div className="card-bright m-pad" style={{ padding: "1.25rem", marginBottom: "12px" }}>
       {/* Header row */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "1rem", flexWrap: "wrap", gap: "8px" }}>
         <div>

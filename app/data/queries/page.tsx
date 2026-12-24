@@ -118,7 +118,7 @@ export default function MyQueriesPage() {
   if (!session) return <Centered>Please sign in (Access Data) to see your saved queries.</Centered>;
 
   return (
-    <main style={{ padding: "3rem 2rem", maxWidth: "920px", margin: "0 auto" }}>
+    <main className="m-main" style={{ padding: "3rem 2rem", maxWidth: "920px", margin: "0 auto" }}>
       <div style={{ marginBottom: "1.5rem" }}>
         <h1 className="page-title" style={{ fontSize: "2rem", color: "var(--text)", marginBottom: "8px" }}>My Queries</h1>
         <p style={{ color: "var(--text-muted)", fontSize: "0.92rem", lineHeight: 1.6 }}>

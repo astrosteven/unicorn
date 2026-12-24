@@ -17,7 +17,7 @@ const NAV_LINKS = [
 function SiteNav() {
   const pathname = usePathname();
   return (
-    <nav style={{
+    <nav className="site-nav" style={{
       borderBottom: "1px solid var(--border)",
       padding: "0 clamp(1.25rem, 4vw, 2.5rem)",
       height: "64px",
@@ -31,14 +31,14 @@ function SiteNav() {
       top: 0,
       zIndex: 10,
     }}>
-      <div style={{ display: "flex", alignItems: "center", gap: "2rem" }}>
-        <Link href="/" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: "10px" }}>
+      <div className="site-nav-left" style={{ display: "flex", alignItems: "center", gap: "2rem" }}>
+        <Link href="/" className="site-nav-brand" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: "10px" }}>
           <Image src={`${BASE_PATH}/logo.png`} alt="SPAM" width={30} height={30} style={{ objectFit: "contain" }} />
           <span className="display" style={{ fontSize: "1.2rem", fontWeight: 800, letterSpacing: "0.01em", color: "var(--navy)" }}>
             SPAM
           </span>
         </Link>
-        <div style={{ display: "flex", gap: "4px" }}>
+        <div className="site-nav-links" style={{ display: "flex", gap: "4px" }}>
           {NAV_LINKS.map(link => {
             const active = link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
             return (
@@ -49,7 +49,7 @@ function SiteNav() {
           })}
         </div>
       </div>
-      <a href="https://kelceydavis33.github.io/SPAM/" className="navlink">SPAM site ↗</a>
+      <a href="https://kelceydavis33.github.io/SPAM/" className="navlink site-nav-right">SPAM site ↗</a>
     </nav>
   );
 }

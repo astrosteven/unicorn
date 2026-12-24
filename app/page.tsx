@@ -51,7 +51,7 @@ function UnicornHome() {
     <main style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
 
       {/* Nav */}
-      <nav style={{
+      <nav className="site-nav" style={{
         borderBottom: "1px solid var(--border)",
         padding: "0 2rem",
         height: "56px",
@@ -64,27 +64,27 @@ function UnicornHome() {
         top: 0,
         zIndex: 10,
       }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "1.75rem" }}>
-          <Link href="/data" style={{ textDecoration: "none" }}>
+        <div className="site-nav-left" style={{ display: "flex", alignItems: "center", gap: "1.75rem" }}>
+          <Link href="/data" className="site-nav-brand" style={{ textDecoration: "none" }}>
             <span className="mono" style={{ color: "var(--accent)", fontSize: "1rem", fontWeight: 700, letterSpacing: "0.1em" }}>
               UNICORN
             </span>
           </Link>
           {/* Public pages (no login needed) — reachable from the landing page too. */}
-          <div style={{ display: "flex", gap: "4px" }}>
+          <div className="site-nav-links" style={{ display: "flex", gap: "4px" }}>
             <Link href="/data" className="navlink">Overview</Link>
             <Link href="/data/fields" className="navlink">Fields</Link>
             <Link href="/data/readme" className="navlink">Catalog Guide</Link>
             <a href="#updates" className="navlink">Updates</a>
           </div>
         </div>
-        <Link href="/login" className="btn btn-primary" style={{ padding: "7px 18px", fontSize: "0.78rem" }}>
+        <Link href="/login" className="btn btn-primary site-nav-right" style={{ padding: "7px 18px", fontSize: "0.78rem" }}>
           Access Data →
         </Link>
       </nav>
 
       {/* Hero */}
-      <section style={{ padding: "8rem 2rem 5rem", maxWidth: "880px", margin: "0 auto", width: "100%" }}>
+      <section className="m-hero" style={{ padding: "8rem 2rem 5rem", maxWidth: "880px", margin: "0 auto", width: "100%" }}>
 
         {/* Logo + Title side by side */}
         <div style={{
@@ -153,13 +153,13 @@ function UnicornHome() {
       </section>
 
       {/* Stats */}
-      <section style={{
+      <section className="m-section" style={{
         borderTop: "1px solid var(--border)",
         borderBottom: "1px solid var(--border)",
         padding: "2.5rem 2rem",
         background: "rgba(19,15,34,0.7)",
       }}>
-        <div style={{
+        <div className="m-two" style={{
           maxWidth: "880px",
           margin: "0 auto",
           display: "grid",
@@ -197,7 +197,7 @@ function UnicornHome() {
       </section>
 
       {/* Fields grid */}
-      <section id="fields" style={{ padding: "5rem 2rem", maxWidth: "880px", margin: "0 auto", width: "100%" }}>
+      <section id="fields" className="m-section" style={{ padding: "5rem 2rem", maxWidth: "880px", margin: "0 auto", width: "100%" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "2.5rem" }}>
           <div style={{ width: "32px", height: "1px", background: "linear-gradient(90deg, var(--pink-purple), var(--pink-light))" }} />
           <span className="mono" style={{ color: "var(--accent2)", fontSize: "0.72rem", letterSpacing: "0.18em" }}>
@@ -218,7 +218,7 @@ function UnicornHome() {
               <div className="mono" style={{ fontSize: "0.9rem", fontWeight: 700, color: FIELD_ACCENTS[i % FIELD_ACCENTS.length], marginBottom: "5px" }}>
                 {field.name}
               </div>
-              <div style={{ fontSize: "0.76rem", color: "var(--text-muted)", lineHeight: 1.45 }}>
+              <div className="m-text" style={{ fontSize: "0.76rem", color: "var(--text-muted)", lineHeight: 1.45 }}>
                 {field.full}
               </div>
               <div className="mono" style={{ fontSize: "0.72rem", color: "var(--text-dim)", marginTop: "8px" }}>
@@ -230,7 +230,7 @@ function UnicornHome() {
       </section>
 
       {/* What's New */}
-      <section id="updates" style={{ padding: "0 2rem 5rem", maxWidth: "880px", margin: "0 auto", width: "100%" }}>
+      <section id="updates" className="m-section" style={{ padding: "0 2rem 5rem", maxWidth: "880px", margin: "0 auto", width: "100%" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "2.5rem" }}>
           <div style={{ width: "32px", height: "1px", background: "linear-gradient(90deg, var(--pink-purple), var(--pink-light))" }} />
           <span className="mono" style={{ color: "var(--accent2)", fontSize: "0.72rem", letterSpacing: "0.18em" }}>
@@ -244,7 +244,7 @@ function UnicornHome() {
                 <span className="mono" style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--accent)" }}>{u.title}</span>
                 <span className="mono" style={{ fontSize: "0.68rem", color: "var(--text-dim)", whiteSpace: "nowrap" }}>{u.date}</span>
               </div>
-              <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", lineHeight: 1.5, marginTop: "5px" }}>{u.body}</div>
+              <div className="m-text" style={{ fontSize: "0.82rem", color: "var(--text-muted)", lineHeight: 1.5, marginTop: "5px" }}>{u.body}</div>
             </div>
           ))}
         </div>
