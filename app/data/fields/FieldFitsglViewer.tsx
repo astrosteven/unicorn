@@ -29,6 +29,7 @@ import {
   type ColormapName,
 } from "@fitsgl/core";
 import { FITSGL_CORRAL_ROOT, loadFitsglWithFallback } from "@/lib/fitsglSource";
+import { useTouchPanZoom } from "@/lib/useTouchPanZoom";
 import { CAMPFIRE_TRILOGY } from "@/app/data/_card/FitsglCutout";
 import FitsglControls, {
   RGB_WEIGHTED,
@@ -73,6 +74,9 @@ export default function FieldFitsglViewer({
   const [panelOpen, setPanelOpen] = useState(true);
 
   const handleRef = useRef<FitsViewerHandle | null>(null);
+  // Phones: the library is mouse/wheel-only → bridge touch pan + pinch-zoom.
+  const touchRef = useRef<HTMLDivElement | null>(null);
+  useTouchPanZoom(touchRef, handleRef);
 
   useEffect(() => {
     let cancelled = false;
@@ -243,15 +247,19 @@ export default function FieldFitsglViewer({
 
   return (
     <div style={{ position: "relative", width: "100%", height: `${height}px`, background: "#0d0a1a", borderRadius: 6, overflow: "hidden" }}>
-      {viewerConfig ? (
-        <FitsViewer
-          ref={handleRef}
-          config={viewerConfig}
-          onReady={onReady}
-          onFrame={onFrame}
-          style={{ width: "100%", height: "100%" }}
-        />
-      ) : (
+      {/* Always mounted so the touch hook can attach on first render. */}
+      <div ref={touchRef} style={{ position: "absolute", inset: 0, touchAction: "none" }}>
+        {viewerConfig && (
+          <FitsViewer
+            ref={handleRef}
+            config={viewerConfig}
+            onReady={onReady}
+            onFrame={onFrame}
+            style={{ width: "100%", height: "100%" }}
+          />
+        )}
+      </div>
+      {!viewerConfig && (
         <div style={{
           position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
           fontFamily: "'Space Mono', monospace", fontSize: "0.8rem", color: "var(--text-dim)",
