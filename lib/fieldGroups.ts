@@ -63,9 +63,9 @@ export const CATALOG_NOTES: Record<string, CatalogNote> = {
       "Use PRIMER-COSMOS for investigations where you prefer to stick to the PRIMER region, where the deepest broadband data in COSMOS exists.",
   },
   goodss: {
-    tag: "full field · JADES DR5",
+    tag: "full field · CAMPFIRE",
     about:
-      "Full-field GOODS-S catalog, built on the JADES DR5 imaging. " +
+      "Full-field GOODS-S catalog. v1.0 is built on the CAMPFIRE reduction (four tiles, merged into one catalog); v0.99 used the JADES DR5 imaging. " +
       "It includes the NGDEEP area — see also the separate NGDEEP catalog, which is deeper there.",
   },
   ngdeep: {

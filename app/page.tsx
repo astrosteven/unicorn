@@ -10,7 +10,7 @@ const FIELDS = [
   { name: "EGS",            count: 304895,  full: "Extended Groth Strip — tiled reduction" },
   { name: "PRIMER-UDS",     count: 350004,  full: "Public Release IMaging for Extragalactic Research — Ultra Deep Survey" },
   { name: "PRIMER-COSMOS",  count: 392865,  full: "Public Release IMaging for Extragalactic Research — COSMOS" },
-  { name: "GOODS-S",        count: 392141,  full: "Great Observatories Origins Deep Survey South (JADES DR5)" },
+  { name: "GOODS-S",        count: 378688,  full: "Great Observatories Origins Deep Survey South (CAMPFIRE)" },
   { name: "GOODS-N",        count: 257201,  full: "Great Observatories Origins Deep Survey North (JADES DR5)" },
   { name: "NGDEEP",         count: 37943,   full: "Next Generation Deep Extragalactic Exploratory Public Survey" },
   { name: "Abell 2744",     count: 165027,  full: "Abell 2744 Galaxy Cluster" },
@@ -26,6 +26,8 @@ const FIELD_ACCENTS = [
 
 // "What's New" — prepend an entry (newest first) when a user-facing feature ships.
 const UPDATES: { date: string; title: string; body: string }[] = [
+  { date: "Dec 2026", title: "GOODS-S v1.0 (CAMPFIRE, tiled)",
+    body: "GOODS-S v1.0 is built on the CAMPFIRE reduction: four tiles (east, south, north, west) merged into one catalog of 378,688 sources, with per-tile segmentation maps, PSFs and depths on the Catalogs page. Object IDs differ from earlier GOODS-S releases." },
   { date: "Dec 2026", title: "Query selection criteria; saved-query map & weights",
     body: "Search can now query the selection bookkeeping: detflag / pixflag / zflag, zfail_<criterion>, nzfail, and sel_no_<criterion> (would the source be selected with that one criterion dropped? e.g. sel_no_dchi2 = 1 and selected = 0). fluxerr_<filter> is queryable, bands with no coverage read as missing, and numbers can use scientific notation. Saved queries gain a \"view on map\" button and a shared per-object weight column (e.g. for MSA mask prep), included in the CSV export." },
   { date: "Dec 2026", title: "Share saved queries",

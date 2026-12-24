@@ -78,7 +78,9 @@ const V10_VARIANTS: Record<string, string[]> = {
 };
 const FIELDS_V10: Field[] = FIELDS_V099.map(f => ({
   ...f, version: currentVersionOf(f.name), available: V10_FIELDS.has(f.name), db: false, completeness: false,
-  mergedArea: f.id === "egs" || f.id === "cosmos",
+  mergedArea: f.id === "egs" || f.id === "cosmos" || f.id === "goods-s",
+  // GOODS-S v1.0 (2026-12-24) is the tiled CAMPFIRE reduction: per-tile ancillary products like EGS.
+  ...(f.id === "goods-s" ? { ancillaryTiles: ["east", "south", "north", "west"] } : {}),
   variants: V10_VARIANTS[f.id] ?? f.variants,
 }));
 // Back-compat name: the current release.
