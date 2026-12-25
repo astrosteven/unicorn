@@ -31,6 +31,8 @@ export type CatalogNote = {
   tag?: string;
   // The field this catalog sits inside, when it is a sub-region of a larger catalog's field.
   within?: string;
+  // The tile of the parent's tiled v1.0 catalog this sub-region falls in (NGDEEP → GOODS-S East).
+  tile?: string;
   // Explanatory paragraph(s): how it relates to its sibling catalog, and when to use it.
   about?: string;
 };
@@ -65,15 +67,17 @@ export const CATALOG_NOTES: Record<string, CatalogNote> = {
   goodss: {
     tag: "full field · CAMPFIRE",
     about:
-      "Full-field GOODS-S catalog. v1.0 is built on the CAMPFIRE reduction (four tiles, merged into one catalog); v0.99 used the JADES DR5 imaging. " +
-      "It includes the NGDEEP area — see also the separate NGDEEP catalog, which is deeper there.",
+      "Full-field GOODS-S catalog. v1.0 is built on the CAMPFIRE reduction (four tiles: North, South, East and West, merged into one catalog); v0.99 used the JADES DR5 imaging. " +
+      "The NGDEEP pointing lies in the East (south-east) tile — see also the NGDEEP page.",
   },
   ngdeep: {
-    tag: "within GOODS-S",
+    tag: "within GOODS-S · East tile",
     within: "GOODS-S",
+    tile: "East tile",
     about:
-      "A separate reduction of the NGDEEP imaging. Lies within the GOODS-S field; the GOODS-S catalog also covers this area, so most sources appear in both catalogs (with different IDs). " +
-      "Use NGDEEP for investigations of the NGDEEP pointing: its imaging is deeper than the same region in the JADES DR5 GOODS-S mosaic.",
+      "The NGDEEP pointing lies entirely within the East (south-east) tile of the GOODS-S v1.0 catalog, which includes the NGDEEP imaging. " +
+      "In v1.0 its sources are part of the GOODS-S catalog; the East tile's segmentation map, PSFs and depth maps are listed with GOODS-S v1.0 on the Catalogs page. " +
+      "The separate NGDEEP catalog, built on the NGDEEP team's reduction, is served as v0.999.",
   },
 };
 

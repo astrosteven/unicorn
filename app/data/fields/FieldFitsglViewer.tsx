@@ -75,8 +75,8 @@ export default function FieldFitsglViewer({
 
   const handleRef = useRef<FitsViewerHandle | null>(null);
   // Phones: the library is mouse/wheel-only → bridge touch pan + pinch-zoom.
-  const touchRef = useRef<HTMLDivElement | null>(null);
-  useTouchPanZoom(touchRef, handleRef);
+  const [touchEl, setTouchEl] = useState<HTMLDivElement | null>(null);
+  useTouchPanZoom(touchEl, handleRef);
 
   useEffect(() => {
     let cancelled = false;
@@ -248,7 +248,7 @@ export default function FieldFitsglViewer({
   return (
     <div style={{ position: "relative", width: "100%", height: `${height}px`, background: "#0d0a1a", borderRadius: 6, overflow: "hidden" }}>
       {/* Always mounted so the touch hook can attach on first render. */}
-      <div ref={touchRef} style={{ position: "absolute", inset: 0, touchAction: "none" }}>
+      <div ref={setTouchEl} style={{ position: "absolute", inset: 0, touchAction: "none" }}>
         {viewerConfig && (
           <FitsViewer
             ref={handleRef}

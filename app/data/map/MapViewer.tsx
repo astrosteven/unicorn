@@ -77,6 +77,7 @@ import PhotometryPanel, { type MeasuredAperture, type PickedCatalog } from "./Ph
 import { catalogBandsFromFilters } from "./PhotometrySED";
 import { FILTER_WAVES, refBandsFor } from "@/app/data/_card/objectCard";
 import { makePredicate } from "@/app/data/search/page";   // reuse the Search query language on the map
+import { useTouchPanZoom } from "@/lib/useTouchPanZoom";
 
 type LoadState = "loading" | "ready" | "error";
 
@@ -1070,52 +1071,11 @@ export default function MapViewer({
     if (msaFieldOn) { const t = window.setTimeout(() => fitFootprints(), 200); return () => window.clearTimeout(t); }
   }, [msaFieldOn, fitFootprints]);
 
-  // Touch pan + pinch-zoom. @fitsgl/core only wires MOUSE + wheel, so on phones/iPads the map
-  // wouldn't pan or zoom at all. Bridge touch → the camera handle here: one finger pans (keep the
-  // world point under the finger), two fingers pinch-zoom about the midpoint. preventDefault (with
-  // touch-action:none on the wrap) stops the page from scrolling/zooming instead of the map.
-  useEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
-    let prevMid: { x: number; y: number } | null = null;
-    let prevDist = 0;
-    const midOf = (t: TouchList) => t.length >= 2
-      ? { x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 }
-      : { x: t[0].clientX, y: t[0].clientY };
-    const distOf = (t: TouchList) => t.length >= 2 ? Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) : 0;
-    const onStart = (e: TouchEvent) => {
-      if (photoToolRef.current || e.touches.length === 0) return;   // draw tool handles its own touches
-      prevMid = midOf(e.touches); prevDist = distOf(e.touches);
-    };
-    const onMove = (e: TouchEvent) => {
-      if (photoToolRef.current || !prevMid) return;
-      const h = handleRef.current;
-      const cam0 = h?.getCameraState();
-      if (!h || !cam0) return;
-      e.preventDefault();
-      const curMid = midOf(e.touches), curDist = distOf(e.touches);
-      const worldPrev = h.screenToImage(prevMid.x, prevMid.y);      // world under the previous midpoint (current cam)
-      if (curDist > 0 && prevDist > 0) h.setZoom(cam0.zoom * (curDist / prevDist));
-      const cam1 = h.getCameraState() ?? cam0;
-      const worldNow = h.screenToImage(curMid.x, curMid.y);          // world now under the new midpoint (post-zoom cam)
-      if (worldPrev && worldNow) h.setCenter(cam1.centerX + (worldPrev.x - worldNow.x), cam1.centerY + (worldPrev.y - worldNow.y));
-      prevMid = curMid; prevDist = curDist;
-    };
-    const onEnd = (e: TouchEvent) => {
-      if (e.touches.length === 0) { prevMid = null; prevDist = 0; }
-      else { prevMid = midOf(e.touches); prevDist = distOf(e.touches); }   // a finger lifted → re-baseline
-    };
-    el.addEventListener("touchstart", onStart, { passive: true });
-    el.addEventListener("touchmove", onMove, { passive: false });
-    el.addEventListener("touchend", onEnd);
-    el.addEventListener("touchcancel", onEnd);
-    return () => {
-      el.removeEventListener("touchstart", onStart);
-      el.removeEventListener("touchmove", onMove);
-      el.removeEventListener("touchend", onEnd);
-      el.removeEventListener("touchcancel", onEnd);
-    };
-  }, []);
+  // Touch pan + pinch-zoom (the library is mouse/wheel-only). Attached via the wrap element's
+  // callback ref so it binds whenever the wrap actually mounts; the draw tool keeps its touches.
+  const [wrapEl, setWrapEl] = useState<HTMLDivElement | null>(null);
+  const skipTouch = useCallback(() => photoToolRef.current, []);
+  useTouchPanZoom(wrapEl, handleRef, skipTouch);
 
   // Is the current PA (= aperture PA, APA) achievable at this field on some observable date?
   // null when no lookup is loaded for the field (panel then hides the flag).
@@ -2708,7 +2668,7 @@ export default function MapViewer({
   };
 
   return (
-    <div ref={wrapRef} className="mapwrap" style={{ width: "100%", height: "100%", position: "relative", touchAction: "none" }}>
+    <div ref={(n) => { wrapRef.current = n; setWrapEl(n); }} className="mapwrap" style={{ width: "100%", height: "100%", position: "relative", touchAction: "none" }}>
       <FitsViewer
         key={viewerKey}
         config={viewerConfig}

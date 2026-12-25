@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import { CATALOG_NOTES, fieldOf, groupCatalogs } from "@/lib/fieldGroups";
+import { CATALOG_NOTES, FIELD_GROUPS, fieldOf, groupCatalogs } from "@/lib/fieldGroups";
 
 // Bare pan/zoom fitsgl color viewer (replaces the DSS/Aladin preview). It touches WebGL on
 // import, so load it client-only (ssr:false) like the Explore map.
@@ -93,8 +93,8 @@ const FIELDS = [
     id: "ngdeep",
     name: "NGDEEP",
     full: "Next Generation Deep Extragalactic Exploratory Public Survey",
-    ra: 53.160,
-    dec: -27.784,
+    ra: 53.261,
+    dec: -27.856,
     fov: 0.10,
     area: "18 arcmin²",
     imaging: "JWST NIRCam",
@@ -151,6 +151,9 @@ export default function FieldsPage() {
   const field = FIELDS.find(f => f.id === selected)!;
   const note = CATALOG_NOTES[prefixOf(field)];
   const parent = fieldOf(prefixOf(field));
+  // The parent field's full-field catalog (first in its group), for the breadcrumb link.
+  const parentPrefix = parent ? FIELD_GROUPS.find(g => g.field === parent)?.catalogs[0] : undefined;
+  const parentEntry = parentPrefix && parentPrefix !== prefixOf(field) ? FIELDS.find(f => prefixOf(f) === parentPrefix) : undefined;
 
   return (
     <main className="m-main" style={{ padding: "3rem 2rem", maxWidth: "1100px", margin: "0 auto" }}>
@@ -202,7 +205,7 @@ export default function FieldsPage() {
               </div>
               <div className="m-label" style={{ fontSize: "0.72rem", color: "var(--text-dim)", marginTop: "2px" }}>
                 {f.area}
-                {n?.within ? ` · within ${n.within}` : g.items.length > 1 ? " · full field" : ""}
+                {n?.within ? ` · within ${n.within}${n.tile ? ` (${n.tile})` : ""}` : g.items.length > 1 ? " · full field" : ""}
               </div>
             </button>
           ); })}
@@ -223,7 +226,13 @@ export default function FieldsPage() {
             <div style={{ marginBottom: "1rem" }}>
               {parent && (
                 <div className="mono" style={{ fontSize: "0.68rem", letterSpacing: "0.12em", color: "var(--text-dim)", marginBottom: "4px", textTransform: "uppercase" }}>
-                  {parent} field › {field.name}
+                  {parentEntry ? (
+                    <button onClick={() => setSelected(parentEntry.id)} className="mono"
+                      style={{ background: "none", border: "none", padding: 0, font: "inherit", letterSpacing: "inherit", textTransform: "inherit", color: "var(--accent)", cursor: "pointer", textDecoration: "underline" }}>
+                      {parent} field
+                    </button>
+                  ) : <>{parent} field</>}
+                  {note?.tile ? <> › {note.tile}</> : null} › {field.name}
                 </div>
               )}
               <h2 style={{ fontFamily: "var(--serif)", fontSize: "1.35rem", fontWeight: 600, letterSpacing: "-0.015em", color: "var(--accent)", marginBottom: "4px" }}>

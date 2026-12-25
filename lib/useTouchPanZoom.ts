@@ -4,17 +4,22 @@
 // handle: one finger pans (keeps the world point under the finger), two fingers pinch-zoom about
 // the midpoint. preventDefault (pair with touch-action:none on the wrap element) stops the page
 // from scrolling/zooming instead of the image. `skip()` lets a host hand touches to its own tool.
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import type { FitsViewerHandle } from "@fitsgl/core/react";
 
+// Pass the wrap ELEMENT (from a callback ref / state), not a ref object: a ref read inside a
+// mount-only effect can still be null if the element mounts later (that left the Explore map
+// with no touch handling at all, Dec 2026).
 export function useTouchPanZoom(
-  wrapRef: RefObject<HTMLElement | null>,
+  el: HTMLElement | null,
   handleRef: RefObject<FitsViewerHandle | null>,
   skip?: () => boolean,
 ) {
+  const skipRef = useRef(skip);
+  skipRef.current = skip;
   useEffect(() => {
-    const el = wrapRef.current;
     if (!el) return;
+    const skipNow = () => skipRef.current?.() ?? false;
     let prevMid: { x: number; y: number } | null = null;
     let prevDist = 0;
     const midOf = (t: TouchList) => t.length >= 2
@@ -22,11 +27,11 @@ export function useTouchPanZoom(
       : { x: t[0].clientX, y: t[0].clientY };
     const distOf = (t: TouchList) => t.length >= 2 ? Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) : 0;
     const onStart = (e: TouchEvent) => {
-      if (skip?.() || e.touches.length === 0) return;
+      if (skipNow() || e.touches.length === 0) return;
       prevMid = midOf(e.touches); prevDist = distOf(e.touches);
     };
     const onMove = (e: TouchEvent) => {
-      if (skip?.() || !prevMid || e.touches.length === 0) return;
+      if (skipNow() || !prevMid || e.touches.length === 0) return;
       const h = handleRef.current;
       const cam0 = h?.getCameraState();
       if (!h || !cam0) return;
@@ -53,5 +58,5 @@ export function useTouchPanZoom(
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onEnd);
     };
-  }, [wrapRef, handleRef, skip]);
+  }, [el, handleRef]);
 }
