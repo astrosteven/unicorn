@@ -60,7 +60,7 @@ function loadColorNlum(): number {
 const FITSGL_ROOT = FITSGL_CORRAL_ROOT;
 export const FITSGL_BASE: Record<string, string> = {
   "CEERS":         `${FITSGL_ROOT}/ceers`,
-  "GOODS-S":       `${FITSGL_ROOT}/goodss`,
+  "GOODS-S":       `${FITSGL_ROOT}/${fitsglDirFor("GOODS-S", "goodss")}`,   // v0.99/v0.999 → JADES tiles
   "GOODS-N":       `${FITSGL_ROOT}/${fitsglDirFor("GOODS-N", "goodsn")}`,   // v1.0 → CAMPFIRE tiles
   "A2744":         `${FITSGL_ROOT}/a2744`,
   "NGDEEP":        `${FITSGL_ROOT}/ngdeep`,

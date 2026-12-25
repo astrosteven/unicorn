@@ -17,10 +17,13 @@ export const FITSGL_R2_ROOT = "https://unicorn-r2.unicorn-astro.workers.dev/fits
 // tiles at fitsgl/<prefix>/ (still served for its older releases) and the new ones here, used
 // when the field is served at v1.0. GOODS-N: JADES DR5 tiles = goodsn/ (v0.99, v0.999);
 // CAMPFIRE tiles = goodsn_v1.0/ (2026-12-25).
+// GOODS-S went the other way: its CAMPFIRE tiles replaced the JADES ones in goodss/ (2026-12-24),
+// so the JADES DR5 tiles were rebuilt into goodss_jades/ for v0.99 / v0.999 (2026-12-25).
 const FITSGL_V10_DIR: Record<string, string> = { "GOODS-N": "goodsn_v1.0" };
+const FITSGL_OLD_DIR: Record<string, string> = { "GOODS-S": "goodss_jades" };
 /** The fitsgl folder name for a field under the viewer's selected release. */
 export function fitsglDirFor(field: string, prefix: string): string {
-  return fieldReleaseVersion(field) === "1.0" ? (FITSGL_V10_DIR[field] ?? prefix) : prefix;
+  return fieldReleaseVersion(field) === "1.0" ? (FITSGL_V10_DIR[field] ?? prefix) : (FITSGL_OLD_DIR[field] ?? prefix);
 }
 // Roman fields: unicorn/Roman/fitsgl/<prefix>/ on Corral ⇄ R2 key Roman/fitsgl/<prefix>/ (same layout).
 export const FITSGL_ROMAN_CORRAL_ROOT = "https://web.corral.tacc.utexas.edu/unicorn/Roman/fitsgl";
