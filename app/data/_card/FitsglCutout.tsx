@@ -20,7 +20,7 @@
 // MUST be client-only (WebGL2 + window): consumers dynamic-import it with { ssr:false }.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FitsViewer, type FitsViewerHandle } from "@fitsgl/core/react";
-import { FITSGL_CORRAL_ROOT, loadFitsglWithFallback } from "@/lib/fitsglSource";
+import { FITSGL_CORRAL_ROOT, fitsglDirFor, loadFitsglWithFallback } from "@/lib/fitsglSource";
 import { ROMAN_FIELDS, romanFitsglBase } from "@/lib/romanFields";
 import {
   type FitsglConfig,
@@ -61,7 +61,7 @@ const FITSGL_ROOT = FITSGL_CORRAL_ROOT;
 export const FITSGL_BASE: Record<string, string> = {
   "CEERS":         `${FITSGL_ROOT}/ceers`,
   "GOODS-S":       `${FITSGL_ROOT}/goodss`,
-  "GOODS-N":       `${FITSGL_ROOT}/goodsn`,
+  "GOODS-N":       `${FITSGL_ROOT}/${fitsglDirFor("GOODS-N", "goodsn")}`,   // v1.0 → CAMPFIRE tiles
   "A2744":         `${FITSGL_ROOT}/a2744`,
   "NGDEEP":        `${FITSGL_ROOT}/ngdeep`,
   "PRIMER-COSMOS": `${FITSGL_ROOT}/primercosmos`,

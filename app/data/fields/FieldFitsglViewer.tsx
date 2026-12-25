@@ -28,7 +28,7 @@ import {
   type StretchMode,
   type ColormapName,
 } from "@fitsgl/core";
-import { FITSGL_CORRAL_ROOT, loadFitsglWithFallback } from "@/lib/fitsglSource";
+import { FITSGL_CORRAL_ROOT, fitsglDirFor, loadFitsglWithFallback } from "@/lib/fitsglSource";
 import { useTouchPanZoom } from "@/lib/useTouchPanZoom";
 import { CAMPFIRE_TRILOGY } from "@/app/data/_card/FitsglCutout";
 import FitsglControls, {
@@ -81,7 +81,7 @@ export default function FieldFitsglViewer({
   useEffect(() => {
     let cancelled = false;
     setConfig(null); setFailed(false); setReady(false);
-    loadFitsglWithFallback(`${FITSGL_ROOT}/${prefix}`)   // R2 first, Corral fallback
+    loadFitsglWithFallback(`${FITSGL_ROOT}/${fitsglDirFor(name, prefix)}`)   // R2 first, Corral fallback
       .then(({ config: cfg }) => { if (!cancelled) setConfig(cfg); })
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };

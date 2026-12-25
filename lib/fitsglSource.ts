@@ -8,10 +8,20 @@
 // Bases that aren't under the Corral root (e.g. a ?data= local mirror) are used as-is.
 //
 // Disable R2 for cutouts/maps (everything back on Corral) by blanking FITSGL_R2_ROOT.
+import { fieldReleaseVersion } from "@/lib/catalogVersion";
 import type { FitsglConfig } from "@fitsgl/core";
 
 export const FITSGL_CORRAL_ROOT = "https://web.corral.tacc.utexas.edu/unicorn/fitsgl";
 export const FITSGL_R2_ROOT = "https://unicorn-r2.unicorn-astro.workers.dev/fitsgl";
+// Release-specific tile folders. A field whose imaging changed between releases keeps the OLD
+// tiles at fitsgl/<prefix>/ (still served for its older releases) and the new ones here, used
+// when the field is served at v1.0. GOODS-N: JADES DR5 tiles = goodsn/ (v0.99, v0.999);
+// CAMPFIRE tiles = goodsn_v1.0/ (2026-12-25).
+const FITSGL_V10_DIR: Record<string, string> = { "GOODS-N": "goodsn_v1.0" };
+/** The fitsgl folder name for a field under the viewer's selected release. */
+export function fitsglDirFor(field: string, prefix: string): string {
+  return fieldReleaseVersion(field) === "1.0" ? (FITSGL_V10_DIR[field] ?? prefix) : prefix;
+}
 // Roman fields: unicorn/Roman/fitsgl/<prefix>/ on Corral ⇄ R2 key Roman/fitsgl/<prefix>/ (same layout).
 export const FITSGL_ROMAN_CORRAL_ROOT = "https://web.corral.tacc.utexas.edu/unicorn/Roman/fitsgl";
 export const FITSGL_ROMAN_R2_ROOT = "https://unicorn-r2.unicorn-astro.workers.dev/Roman/fitsgl";
