@@ -11,7 +11,7 @@ const FIELDS = [
   { name: "PRIMER-UDS",     count: 350004,  full: "Public Release IMaging for Extragalactic Research — Ultra Deep Survey" },
   { name: "PRIMER-COSMOS",  count: 392865,  full: "Public Release IMaging for Extragalactic Research — COSMOS" },
   { name: "GOODS-S",        count: 378688,  full: "Great Observatories Origins Deep Survey South (CAMPFIRE)" },
-  { name: "GOODS-N",        count: 257201,  full: "Great Observatories Origins Deep Survey North (JADES DR5)" },
+  { name: "GOODS-N",        count: 197942,  full: "Great Observatories Origins Deep Survey North (CAMPFIRE)" },
   { name: "NGDEEP",         count: 37943,   full: "Next Generation Deep Extragalactic Exploratory Public Survey" },
   { name: "Abell 2744",     count: 165027,  full: "Abell 2744 Galaxy Cluster" },
   { name: "COSMOS",         count: 1653187, full: "Cosmic Evolution Survey" },
@@ -26,6 +26,8 @@ const FIELD_ACCENTS = [
 
 // "What's New" — prepend an entry (newest first) when a user-facing feature ships.
 const UPDATES: { date: string; title: string; body: string }[] = [
+  { date: "Dec 2026", title: "GOODS-N v1.0 (CAMPFIRE)",
+    body: "GOODS-N v1.0 is built on the CAMPFIRE reduction: 197,942 sources in 27 bands, now including the F187N and F405N narrow bands. Object IDs differ from earlier GOODS-N releases, which remain available as v0.999 (JADES DR5)." },
   { date: "Dec 2026", title: "GOODS-S v1.0 (CAMPFIRE, tiled)",
     body: "GOODS-S v1.0 is built on the CAMPFIRE reduction: four tiles (east, south, north, west) merged into one catalog of 378,688 sources, with per-tile segmentation maps, PSFs and depths on the Catalogs page. Object IDs differ from earlier GOODS-S releases." },
   { date: "Dec 2026", title: "Query selection criteria; saved-query map & weights",

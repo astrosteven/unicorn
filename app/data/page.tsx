@@ -22,7 +22,7 @@ export type Field = {
 // Source counts of the v1.0 catalogs (from each field's v1.0 search index). A field in V10_FIELDS
 // shows its v1.0 version + count here (and in the readme table); the rest still show v0.99.
 const V10_SOURCES: Record<string, string> = {
-  "CEERS": "189,206", "GOODS-N": "257,201", "NGDEEP": "37,943", "EGS": "304,895",
+  "CEERS": "189,206", "GOODS-N": "197,942", "NGDEEP": "37,943", "EGS": "304,895",
   "PRIMER-UDS": "350,004", "A2744": "165,027", "GOODS-S": "378,688", "PRIMER-COSMOS": "392,865", "COSMOS": "1,653,187",
 };
 const FIELDS_V099: Field[] = [

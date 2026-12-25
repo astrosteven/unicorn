@@ -70,6 +70,10 @@ export const CATALOG_NOTES: Record<string, CatalogNote> = {
       "Full-field GOODS-S catalog. v1.0 is built on the CAMPFIRE reduction (four tiles: North, South, East and West, merged into one catalog); v0.99 used the JADES DR5 imaging. " +
       "The NGDEEP pointing lies in the East (south-east) tile — see also the NGDEEP page.",
   },
+  goodsn: {
+    tag: "full field · CAMPFIRE",
+    about: "Full-field GOODS-N catalog. v1.0 is built on the CAMPFIRE reduction and adds the F187N and F405N narrow bands; v0.999 and v0.99 used the JADES DR5 imaging.",
+  },
   ngdeep: {
     tag: "within GOODS-S · East tile",
     within: "GOODS-S",

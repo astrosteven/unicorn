@@ -57,11 +57,11 @@ const FIELDS = [
     ra: 189.228,
     dec: 62.238,
     fov: 0.20,
-    area: "109 arcmin²",
+    area: "121 arcmin²",
     imaging: "JWST NIRCam + HST ACS/WFC3",
-    filters: ["F435W","F606W","F775W","F814W","F850L","F070W","F090W","F115W","F150W","F162M","F182M","F200W","F210M","F277W","F300M","F335M","F356W","F410M","F430M","F444W","F460M","F105W","F125W","F140W","F160W"],
+    filters: ["F435W","F606W","F775W","F814W","F850L","F070W","F090W","F115W","F150W","F162M","F182M","F187N","F200W","F210M","F277W","F300M","F335M","F356W","F405N","F410M","F430M","F444W","F460M","F105W","F125W","F140W","F160W"],
     program: "JADES (GO 1180, 1210)",
-    notes: "Uses JADES DR5 imaging",
+    notes: "v1.0: CAMPFIRE reduction. Earlier releases used the JADES DR5 imaging",
   },
   {
     id: "primer-cosmos",
@@ -141,8 +141,8 @@ const GROUPED = groupCatalogs(FIELDS, prefixOf);
 
 // Release history, shown at the bottom of the page (Steven, 2026-12-24).
 const RELEASES: { v: string; text: string }[] = [
-  { v: "v1.0", text: "The current release. GOODS-S v1.0 is built on the CAMPFIRE reduction: four tiles merged into one catalog that covers the whole field, including the NGDEEP pointing. GOODS-N v1.0, also from CAMPFIRE, will follow. The other fields (CEERS, EGS, PRIMER-COSMOS, PRIMER-UDS, A2744, COSMOS) are at v1.0 now." },
-  { v: "v0.999", text: "The releases of GOODS-S and GOODS-N built on the JADES DR5 imaging, and of NGDEEP built on the NGDEEP team's reduction. All of these are encompassed by the v1.0 releases: GOODS-S v1.0 covers both the JADES GOODS-S area and NGDEEP, and GOODS-N v1.0 will replace the JADES-based GOODS-N. Until then, GOODS-N and NGDEEP are served as v0.999." },
+  { v: "v1.0", text: "The current release. GOODS-S v1.0 is built on the CAMPFIRE reduction: four tiles merged into one catalog that covers the whole field, including the NGDEEP pointing. GOODS-N v1.0 is also built on CAMPFIRE. The other fields (CEERS, EGS, PRIMER-COSMOS, PRIMER-UDS, A2744, COSMOS) are at v1.0 now." },
+  { v: "v0.999", text: "The releases of GOODS-S and GOODS-N built on the JADES DR5 imaging, and of NGDEEP built on the NGDEEP team's reduction. All of these are encompassed by the v1.0 releases: GOODS-S v1.0 covers both the JADES GOODS-S area and NGDEEP, and GOODS-N v1.0 replaces the JADES-based GOODS-N. NGDEEP is served as v0.999." },
   { v: "v0.99", text: "The October 2026 release of all nine catalogs, kept unchanged for reproducibility. Choose it in the catalog-release menu on the Search page, or download it under Previous releases on the Catalogs page." },
 ];
 
