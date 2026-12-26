@@ -17,8 +17,11 @@ on:
       fields:
         description: "space-separated fields, e.g. 'EGS COSMOS' or Roman 'NEP CAR905' (blank = all, JWST + Roman)"
         default: ""
+      prune:
+        description: "1 = also delete R2 files missing on Corral (default 0: never delete)"
+        default: "0"
       max_delete:
-        description: "max R2 deletions per field/pass"
+        description: "max R2 deletions per field/pass (only with prune=1)"
         default: "200"
       dryrun:
         description: "1 = show what would change, upload nothing"
@@ -60,6 +63,7 @@ jobs:
           WHAT: ${{ inputs.what || 'all' }}
           FIELDS: ${{ inputs.fields }}
           MAX_DELETE: ${{ inputs.max_delete || '200' }}
+          PRUNE: ${{ inputs.prune || '0' }}
           DRYRUN: ${{ inputs.dryrun || '0' }}
         run: |
           case "$WHAT" in cards|fitsgl|all) ;; *) echo "bad 'what': $WHAT"; exit 2;; esac

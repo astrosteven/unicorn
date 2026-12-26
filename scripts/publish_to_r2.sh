@@ -36,6 +36,7 @@
 #   R2_BUCKET   R2 bucket name                    (default: unicorn-web)
 #   SOURCE      local | corral                    (default: local)
 #   CORRAL_HOST Corral web host for SOURCE=corral (default: https://web.corral.tacc.utexas.edu)
+#   PRUNE       1 = also delete R2 keys absent from the source (default 0: add/update only)
 #   MAX_DELETE  refuse to delete more than this many R2 files per rclone call (default: unlimited;
 #               the scheduled GitHub Action sets it, so a bad Corral listing can't wipe the mirror)
 #   SRC_ROOTS   space-sep roots holding each field's <…>/Results/web/cards
@@ -109,12 +110,15 @@ RCLONE=(rclone --transfers 16 --checkers 32 --fast-list --s3-chunk-size 64M
 # (":http:/<path>" with --http-url); Corral paths mirror the R2 keys under /unicorn/.
 [ "$SOURCE" = "corral" ] && RCLONE+=(--http-url "$CORRAL_HOST")
 
-# r2sync SRC DST — data files first (copy, no deletes), then a full sync that uploads the JSON
-# indexes (cards manifest/idx, fitsgl.json, per-band manifest.json) and prunes stale keys. A
-# reader therefore never sees a NEW index that points into OLD .bin/.fits.fz bytes mid-upload.
+# r2sync SRC DST — data files first (copy), then the JSON indexes (cards manifest/idx,
+# fitsgl.json, per-band manifest.json), so a reader never sees a NEW index that points into
+# OLD .bin/.fits.fz bytes mid-upload. NEVER deletes from R2 unless PRUNE=1: a slow/flaky Corral
+# listing makes rclone's http backend silently omit files, and a sync then deleted the R2 copy
+# (Dec 2026: 119 card files lost across A2744/GOODS-N/PRIMER-UDS). Prune by hand, deliberately.
 r2sync() {
-  "${RCLONE[@]}" copy "$1" "$2" --exclude '*.json' --exclude '*.json.gz' &&
-  "${RCLONE[@]}" sync "$1" "$2"
+  "${RCLONE[@]}" copy "$1" "$2" --exclude '*.json' --exclude '*.json.gz' || return 1
+  if [ "${PRUNE:-0}" = "1" ]; then "${RCLONE[@]}" sync "$1" "$2"
+  else "${RCLONE[@]}" copy "$1" "$2"; fi
 }
 
 # retry3 CMD… — Corral's network blips (TLS handshake timeout, connection reset) outlast rclone's
