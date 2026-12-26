@@ -27,7 +27,7 @@ const FIELD_ACCENTS = [
 // "What's New" — prepend an entry (newest first) when a user-facing feature ships.
 const UPDATES: { date: string; title: string; body: string }[] = [
   { date: "Dec 2026", title: "GOODS-N v1.0 (CAMPFIRE)",
-    body: "GOODS-N v1.0 is built on the CAMPFIRE reduction: 197,942 sources in 27 bands, now including the F187N and F405N narrow bands. Object IDs differ from earlier GOODS-N releases, which remain available as v0.999 (JADES DR5)." },
+    body: "GOODS-N v1.0 is built on the CAMPFIRE reduction: 197,942 sources in 27 bands, now including the F187N and F405N narrow bands. Object IDs differ from earlier GOODS-N releases, which were built on JADES DR5; the October v0.99 release stays available in the release menu." },
   { date: "Dec 2026", title: "GOODS-S v1.0 (CAMPFIRE, tiled)",
     body: "GOODS-S v1.0 is built on the CAMPFIRE reduction: four tiles (east, south, north, west) merged into one catalog of 378,688 sources, with per-tile segmentation maps, PSFs and depths on the Catalogs page. Object IDs differ from earlier GOODS-S releases." },
   { date: "Dec 2026", title: "Query selection criteria; saved-query map & weights",
@@ -139,9 +139,8 @@ function UnicornHome() {
           The UNICORN Project provides robust photometric catalogs and photometric
           redshifts from the most highly observed legacy fields from{" "}
           <span style={{ color: "var(--text)" }}>JWST</span>. These catalogs are
-          based on new custom, highly-robust reduced imaging — with the exception
-          of <span style={{ color: "var(--text)" }}>GOODS S+N</span>, where we use{" "}
-          <span style={{ color: "var(--text)" }}>JADES DR5</span>.
+          based on new custom, highly-robust reduced imaging, including our{" "}
+          <span style={{ color: "var(--text)" }}>CAMPFIRE</span> reduction of GOODS S+N.
         </p>
 
         <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>

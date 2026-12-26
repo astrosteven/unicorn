@@ -142,7 +142,7 @@ const GROUPED = groupCatalogs(FIELDS, prefixOf);
 // Release history, shown at the bottom of the page (Steven, 2026-12-24).
 const RELEASES: { v: string; text: string }[] = [
   { v: "v1.0", text: "The current release. GOODS-S v1.0 is built on the CAMPFIRE reduction: four tiles merged into one catalog that covers the whole field, including the NGDEEP pointing. GOODS-N v1.0 is also built on CAMPFIRE. The other fields (CEERS, EGS, PRIMER-COSMOS, PRIMER-UDS, A2744, COSMOS) are at v1.0 now." },
-  { v: "v0.999", text: "The releases of GOODS-S and GOODS-N built on the JADES DR5 imaging, and of NGDEEP built on the NGDEEP team's reduction. All of these are encompassed by the v1.0 releases: GOODS-S v1.0 covers both the JADES GOODS-S area and NGDEEP, and GOODS-N v1.0 replaces the JADES-based GOODS-N. NGDEEP is served as v0.999." },
+  { v: "v0.999", text: "The releases of GOODS-S and GOODS-N built on the JADES DR5 imaging, and of NGDEEP built on the NGDEEP team's reduction. All of these are encompassed by the v1.0 releases: GOODS-S v1.0 covers both the JADES GOODS-S area and NGDEEP, and GOODS-N v1.0 replaces the JADES-based GOODS-N. NGDEEP is served as v0.999; the GOODS-S and GOODS-N v0.999 files are kept, but those two are not offered in the release menu." },
   { v: "v0.99", text: "The October 2026 release of all nine catalogs, kept unchanged for reproducibility. Choose it in the catalog-release menu on the Search page, or download it under Previous releases on the Catalogs page." },
 ];
 

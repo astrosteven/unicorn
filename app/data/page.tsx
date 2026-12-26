@@ -54,8 +54,14 @@ const FIELDS_V099: Field[] = [
     region: "Extended Groth Strip (tiled UNICORN reduction)", geometry: "tiled",
     provenance: "JWST NIRCam + HST ACS/WFC3 from CEERS (ERS 1345), MINERVA (GO 7814), SPAM (GO 8559)" },
 ];
+// Where a field's v1.0 differs from its v0.99 description (reduction, tiling).
+const V10_DESC: Record<string, Partial<Field>> = {
+  "GOODS-S": { geometry: "tiled", region: "Great Observatories Origins Deep Survey South (four CAMPFIRE tiles, merged)",
+               provenance: "JWST NIRCam + HST ACS/WFC3; CAMPFIRE reduction" },
+  "GOODS-N": { provenance: "JWST NIRCam + HST ACS/WFC3; CAMPFIRE reduction, incl. F187N/F405N" },
+};
 export const FIELDS: Field[] = FIELDS_V099.map(f =>
-  V10_FIELDS.has(f.name) && V10_SOURCES[f.name] ? { ...f, version: currentVersionOf(f.name), sources: V10_SOURCES[f.name] } : f);
+  V10_FIELDS.has(f.name) && V10_SOURCES[f.name] ? { ...f, ...V10_DESC[f.name], version: currentVersionOf(f.name), sources: V10_SOURCES[f.name] } : f);
 
 export default function DataOverview() {
   return (
