@@ -2,7 +2,7 @@
 import { logUsage } from "@/lib/usage";
 import { BASE_PATH, IS_SPAM, SITE_FIELDS } from "@/lib/site";
 import { CATALOG_NOTES, groupCatalogs } from "@/lib/fieldGroups";
-import { V10_FIELDS, currentVersionOf } from "@/lib/catalogVersion";
+import { V10_FIELDS, NOT_IN_V10, currentVersionOf } from "@/lib/catalogVersion";
 import { useState, useEffect } from "react";
 
 const BASE_URL = "https://web.corral.tacc.utexas.edu/unicorn/Catalogs";  // public Corral HTTPS root (catalog data)
@@ -76,7 +76,8 @@ const V10_VARIANTS: Record<string, string[]> = {
   "goods-n": WITH_WFC3,   // v1.0 adds the WFC3 variant in GOODS-N (checked on Corral 2026-12-02)
   "cosmos": WITH_WFC3,    // ... and in COSMOS (checked on Corral 2026-12-04)
 };
-const FIELDS_V10: Field[] = FIELDS_V099.map(f => ({
+// NGDEEP has no v1.0 (it lies inside GOODS-S v1.0) → not in the current list; its v0.99 stays below.
+const FIELDS_V10: Field[] = FIELDS_V099.filter(f => !NOT_IN_V10.has(f.name)).map(f => ({
   ...f, version: currentVersionOf(f.name), available: V10_FIELDS.has(f.name), db: false, completeness: false,
   mergedArea: f.id === "egs" || f.id === "cosmos" || f.id === "goods-s",
   // GOODS-S v1.0 (2026-12-24) is the tiled CAMPFIRE reduction: per-tile ancillary products like EGS.
@@ -639,9 +640,10 @@ export default function CatalogsPage() {
           </span>
         </div>
         {!IS_SPAM && <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", margin: "-0.75rem 0 1.25rem", lineHeight: 1.5 }}>
-          Grouped by sky field. In EGS, COSMOS and GOODS-S, the full-field catalog also covers the
-          sub-region catalog listed beneath it (CEERS, PRIMER-COSMOS, NGDEEP), so most of those sources
-          appear in both catalogs with different IDs. Open a catalog for which one to use.
+          Grouped by sky field. In EGS and COSMOS, the full-field catalog also covers the sub-region
+          catalog listed beneath it (CEERS, PRIMER-COSMOS), so most of those sources appear in both
+          catalogs with different IDs. Open a catalog for which one to use. NGDEEP has no v1.0 catalog:
+          its area is inside GOODS-S v1.0 (East tile), which includes the NGDEEP imaging.
         </p>}
 
         {fieldList(FIELDS, "cur")}

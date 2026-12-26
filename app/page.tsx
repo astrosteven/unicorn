@@ -5,6 +5,7 @@ import SpamHome from "./SpamHome";
 
 // `count` = number of sources in each field's current catalog (v1.0 where live, else v0.99) (keep in sync with the data-overview
 // FIELDS in app/data/page.tsx). TOTAL_SOURCES is derived, so the headline stat updates automatically.
+// NGDEEP is not listed: it has no v1.0 (its area is inside GOODS-S v1.0, East tile).
 const FIELDS = [
   { name: "CEERS",          count: 189206,  full: "Cosmic Evolution Early Release Science — Extended Groth Strip (single-tile reduction)" },
   { name: "EGS",            count: 304895,  full: "Extended Groth Strip — tiled reduction" },
@@ -12,7 +13,6 @@ const FIELDS = [
   { name: "PRIMER-COSMOS",  count: 392865,  full: "Public Release IMaging for Extragalactic Research — COSMOS" },
   { name: "GOODS-S",        count: 378688,  full: "Great Observatories Origins Deep Survey South (CAMPFIRE)" },
   { name: "GOODS-N",        count: 197942,  full: "Great Observatories Origins Deep Survey North (CAMPFIRE)" },
-  { name: "NGDEEP",         count: 37943,   full: "Next Generation Deep Extragalactic Exploratory Public Survey" },
   { name: "Abell 2744",     count: 165027,  full: "Abell 2744 Galaxy Cluster" },
   { name: "COSMOS",         count: 1653187, full: "Cosmic Evolution Survey" },
 ];

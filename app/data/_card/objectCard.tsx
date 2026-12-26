@@ -5,7 +5,7 @@ import { BASE_PATH, IS_SPAM, IS_ROMAN, SIDE, SITE_FIELDS } from "@/lib/site";
 // montages, ResultCard). Imported by BOTH the Search page and the Explore/Map page
 // so a source looks identical however you reach it. Extracted verbatim from the
 // original app/data/search/page.tsx — behavior is unchanged.
-import { fieldReleaseVersion } from "@/lib/catalogVersion";
+import { fieldReleaseVersion, fieldListed } from "@/lib/catalogVersion";
 import { ROMAN_FIELDS, ROMAN_BANDS, romanDir, bandWaveFromName, romanIdName, romanReleases } from "@/lib/romanFields";
 import { placeUserLabel, matchNearest } from "@/lib/labelMatch";
 import { useState, useEffect, type ReactNode, type CSSProperties } from "react";
@@ -340,7 +340,7 @@ const ALL_SEARCH_FIELDS: { field: string; dir: string; prefix: string; version: 
   { field: "GOODS-S",       dir: "GOODSS",        prefix: "goodss",       version: fieldVersion("GOODS-S"), available: true },
   { field: "GOODS-N",       dir: "GOODSN",        prefix: "goodsn",       version: fieldVersion("GOODS-N"), available: true },
   { field: "A2744",         dir: "A2744",         prefix: "a2744",        version: fieldVersion("A2744"), available: true },
-  { field: "NGDEEP",        dir: "NGDEEP",        prefix: "ngdeep",       version: fieldVersion("NGDEEP"), available: true },
+  { field: "NGDEEP",        dir: "NGDEEP",        prefix: "ngdeep",       version: fieldVersion("NGDEEP"), available: fieldListed("NGDEEP") },   // not in v1.0 (inside GOODS-S)
   { field: "EGS",           dir: "EGS",           prefix: "egs",          version: fieldVersion("EGS"), available: true },
   { field: "PRIMER-COSMOS", dir: "PRIMER-COSMOS", prefix: "primercosmos", version: fieldVersion("PRIMER-COSMOS"), available: true },
   { field: "PRIMER-UDS",    dir: "PRIMER-UDS",    prefix: "primeruds",    version: fieldVersion("PRIMER-UDS"), available: true },

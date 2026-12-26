@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { V10_FIELDS, currentVersionOf } from "@/lib/catalogVersion";
+import { V10_FIELDS, NOT_IN_V10, currentVersionOf } from "@/lib/catalogVersion";
 
 // Canonical field registry — the single source of truth the version-bumps edit.
 // `version`/`sources`/`available` are the live per-release values; `provenance`
@@ -60,7 +60,8 @@ const V10_DESC: Record<string, Partial<Field>> = {
                provenance: "JWST NIRCam + HST ACS/WFC3; CAMPFIRE reduction" },
   "GOODS-N": { provenance: "JWST NIRCam + HST ACS/WFC3; CAMPFIRE reduction, incl. F187N/F405N" },
 };
-export const FIELDS: Field[] = FIELDS_V099.map(f =>
+// The current release's catalogs: NGDEEP has none (inside GOODS-S v1.0).
+export const FIELDS: Field[] = FIELDS_V099.filter(f => !NOT_IN_V10.has(f.name)).map(f =>
   V10_FIELDS.has(f.name) && V10_SOURCES[f.name] ? { ...f, ...V10_DESC[f.name], version: currentVersionOf(f.name), sources: V10_SOURCES[f.name] } : f);
 
 export default function DataOverview() {

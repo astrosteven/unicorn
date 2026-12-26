@@ -50,6 +50,12 @@ export function setCatalogVersion(v: string) {
 }
 
 const _ACTIVE_VERSION = activeCatalogVersion();
+// Fields with NO catalog in the current release: their area is inside another field's v1.0 (NGDEEP →
+// GOODS-S v1.0 CAMPFIRE, East tile; Steven 2026-12-26). Hidden from every field list while v1.0 is
+// chosen (listed again under v0.99); still served as v0.999 so saved queries / inspections resolve.
+export const NOT_IN_V10 = new Set<string>(["NGDEEP"]);
+/** Is the field offered in field lists (search dropdowns, map, catalogs) under the viewer's release? */
+export const fieldListed = (field: string): boolean => !(_ACTIVE_VERSION === "1.0" && NOT_IN_V10.has(field));
 /** The release a field serves under the viewer's choice (v0.99 if it has no v1.0 yet). */
 export function fieldReleaseVersion(field: string): string {
   if (field in ROMAN_FIELD_VERSIONS) return ROMAN_FIELD_VERSIONS[field];

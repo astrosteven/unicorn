@@ -43,7 +43,7 @@ const FITSGL_ROOT = FITSGL_CORRAL_ROOT;
 // Fields whose fitsgl tile pyramids are live on Corral. Add a prefix once its tiles
 // are uploaded — the switcher + per-field overlay then work automatically.
 const FITSGL_PREFIXES = ["ceers", "goodss", "goodsn", "a2744", "ngdeep", "primercosmos", "primeruds", "egs", "cosmos", ...ROMAN_FIELDS.map(f => f.prefix)];
-const FITSGL_FIELDS: FieldConfig[] = SEARCH_FIELDS.filter(f => FITSGL_PREFIXES.includes(f.prefix));
+const FITSGL_FIELDS: FieldConfig[] = SEARCH_FIELDS.filter(f => f.available && FITSGL_PREFIXES.includes(f.prefix));
 
 // Bands offered in the magnitude-filter dropdown. F277W/F444W come straight from the
 // base index; the rest resolve from the lazy per-band filters file on demand.
