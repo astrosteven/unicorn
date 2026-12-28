@@ -77,10 +77,10 @@ const V10_VARIANTS: Record<string, string[]> = {
   "cosmos": WITH_WFC3,    // ... and in COSMOS (checked on Corral 2026-12-04)
 };
 // NGDEEP has no v1.0 (it lies inside GOODS-S v1.0) → not in the current list; its v0.99 stays below.
-const V10_COMPLETENESS = new Set<string>(["goods-s"]);
+const V10_COMPLETENESS = new Set<string>(["goods-s", "goods-n"]);
 const FIELDS_V10: Field[] = FIELDS_V099.filter(f => !NOT_IN_V10.has(f.name)).map(f => ({
   ...f, version: currentVersionOf(f.name), available: V10_FIELDS.has(f.name), db: false,
-  // Point-source completeness, per tile: GOODS-S (2026-12-28). Add a field id here as its tables land on Corral.
+  // Point-source completeness: GOODS-S per tile, GOODS-N single mosaic (2026-12-28). Add a field id here as its tables land on Corral.
   completeness: V10_COMPLETENESS.has(f.id),
   mergedArea: f.id === "egs" || f.id === "cosmos" || f.id === "goods-s",
   // GOODS-S v1.0 (2026-12-24) is the tiled CAMPFIRE reduction: per-tile ancillary products like EGS.
