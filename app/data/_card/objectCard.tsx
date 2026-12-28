@@ -357,13 +357,14 @@ export const SEARCH_FIELDS = ALL_SEARCH_FIELDS.filter(f =>
 // column names m277/m444 for both; the Roman side labels them m158/m184 and accepts those names in
 // queries (see refAlias()).
 export const REF_BANDS = IS_ROMAN ? { mid: "f158w", red: "f184w" } : { mid: "f277w", red: "f444w" };
-/** Per-field reference bands. JWST: F277W/F444W. Roman: F158W / F184W, with F213W as the red band for a
- *  field that has no F184W (e.g. A3128) — from the field's manifest band list. */
+/** Per-field reference bands. JWST: F277W/F444W. Roman: F158W / the manifest's red_band if given (e.g. F213W
+ *  for NGC 1433), else F184W, else F213W for a field without F184W (e.g. A3128). */
 export function refBandsFor(field?: string | null): { mid: string; red: string } {
   if (!IS_ROMAN) return REF_BANDS;
   const f = ROMAN_FIELDS.find(x => x.field === field);
   const has = (b: string) => !f || f.bands.map(x => x.toLowerCase()).includes(b);
-  return { mid: "f158w", red: has("f184w") ? "f184w" : "f213w" };
+  const red = f?.red_band?.toLowerCase();   // the catalogue's own red reference, when the manifest names it
+  return { mid: "f158w", red: red && has(red) ? red : has("f184w") ? "f184w" : "f213w" };
 }
 /** "184" → "₁₈₄" for labels. */
 export const subDigits = (s: string) => s.replace(/\d/g, d => "₀₁₂₃₄₅₆₇₈₉"[+d]);

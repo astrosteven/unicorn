@@ -18,6 +18,7 @@ export type RomanField = {
   tiles?: string[];         // sky cells
   bands: string[];          // upper case, e.g. F062W
   rgb?: string[];
+  red_band?: string;        // red reference band (m_red, card size/flux), e.g. F213W; default F184W, else F213W
   pixscale_arcsec?: number;
   corral: { catalog: string; web?: string; cards?: string; fitsgl: string };
   r2?: { cards?: string; fitsgl?: string };

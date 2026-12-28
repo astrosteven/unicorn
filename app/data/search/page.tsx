@@ -2330,7 +2330,7 @@ export default function SearchPage() {
                   ["int_zgt1 … int_zgt15", "integrated P(z > n), up to z=35 — e.g. int_zgt10 = P(z>10)"],
                   ["int_cen", "P(z) within ±0.15(1+za) of the best-fit za (peakiness / confidence)"],
                   ["int_zgtza_2", "integrated P(z > za−2) — probability at or above the best fit"],
-                  IS_ROMAN ? ["m158 / mred", "AB mag (Kron): F158W / the red reference band — F184W, or F213W in a field without F184W (A3128). m184, m213, m062 … = that band (same as mag_f184w …)"] : ["m277 / m444", "AB mag, F277W / F444W (Kron)"],
+                  IS_ROMAN ? ["m158 / mred", "AB mag (Kron): F158W / the field's red reference band (F184W or F213W, per field). m184, m213, m062 … = that band (same as mag_f184w …)"] : ["m277 / m444", "AB mag, F277W / F444W (Kron)"],
                   ["mabs", "absolute UV magnitude M_UV (rest 1500 Å)"],
                   ["m1500 / m1300", "apparent AB mag at rest 1500 / 1300 Å"],
                   ["beta", "rest-UV continuum slope β"],
