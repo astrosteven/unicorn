@@ -5,8 +5,13 @@
 import Link from "next/link";
 import { ROMAN_PURPLE } from "@/app/SideSwitch";
 import { SEARCH_FIELDS } from "@/app/data/_card/objectCard";
-import { ROMAN_FIELDS, romanReleases, type RomanField } from "@/lib/romanFields";
+import { ROMAN_FIELDS, ROMAN_UPCOMING, romanReleases, type RomanField } from "@/lib/romanFields";
 import { RomanReleaseSelect } from "@/app/data/RomanReleaseMenu";
+
+/** "2495 arcmin² (0.69 deg²)" */
+const fmtArea = (a: number) => `${Math.round(a).toLocaleString()} arcmin² (${(a / 3600).toFixed(2)} deg²)`;
+const fmtCentre = (f: RomanField) => f.centre_ra != null && f.centre_dec != null
+  ? `RA ${f.centre_ra.toFixed(1)}°, Dec ${f.centre_dec >= 0 ? "+" : "−"}${Math.abs(f.centre_dec).toFixed(1)}°` : null;
 
 function FieldCard({ f }: { f: RomanField }) {
   const nCells = f.tiles?.length ?? 0;
@@ -23,10 +28,15 @@ function FieldCard({ f }: { f: RomanField }) {
       <p style={{ color: "var(--text-muted)", fontSize: "0.88rem", lineHeight: 1.6, margin: "0.6rem 0 1rem" }}>
         {f.description}
         {(() => { const n = romanReleases(f).find(r => r.version === f.version)?.notes; return n ? <> {n}</> : null; })()}
-        {nCells > 0 && <> The current release covers {nCells} sky cell{nCells === 1 ? "" : "s"}
-          {f.area_arcmin2 != null && <>, {f.area_arcmin2.toFixed(1)} arcmin² selectable</>}.</>}
+        {nCells > 0 && <> The current release covers {nCells} sky cell{nCells === 1 ? "" : "s"}.</>}
       </p>
       <div className="mono" style={{ fontSize: "0.78rem", color: "var(--text-dim)", display: "grid", gap: 6 }}>
+        {f.program && <div>Program&nbsp;<span style={{ color: "var(--text)" }}>{f.program}</span></div>}
+        {(f.area_arcmin2 != null || f.area_footprint_arcmin2 != null) && <div>Area&nbsp;&nbsp;&nbsp;&nbsp;<span style={{ color: "var(--text)" }}>
+          {f.area_arcmin2 != null && <>{fmtArea(f.area_arcmin2)} released</>}
+          {f.area_footprint_arcmin2 != null && f.area_footprint_arcmin2 > (f.area_arcmin2 ?? 0) &&
+            <>{f.area_arcmin2 != null ? "; " : ""}{fmtArea(f.area_footprint_arcmin2)} observed</>}</span></div>}
+        {fmtCentre(f) && <div>Centre&nbsp;&nbsp;<span style={{ color: "var(--text)" }}>{fmtCentre(f)}</span></div>}
         <div>Bands&nbsp;&nbsp;&nbsp;{(f.bands ?? []).map(b => <span key={b} style={{ color: "var(--text)", marginRight: 10 }}>{b}</span>)}</div>
         <div>Pixels&nbsp;&nbsp;{f.pixscale_arcsec ?? 0.055}″ sky-cell grid</div>
         {nCells > 0 && (nCells <= 8
@@ -49,6 +59,30 @@ function FieldCard({ f }: { f: RomanField }) {
   );
 }
 
+/** A field being reduced but not yet released: description, program, area and bands; no links. */
+function UpcomingCard({ f }: { f: RomanField }) {
+  return (
+    <div className="card" style={{ padding: "1.4rem 1.5rem", borderColor: "rgba(157,107,255,0.25)", borderStyle: "dashed", marginBottom: "1.25rem", opacity: 0.92 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
+        <h2 className="page-title" style={{ fontSize: "1.25rem", color: "var(--text)" }}>{f.title}</h2>
+        <span className="mono" style={{
+          fontSize: "0.72rem", color: "var(--text-muted)", border: "1px solid var(--text-dim)", borderRadius: 999, padding: "2px 10px",
+        }}>coming soon{f.expected && <> · {f.expected}</>}</span>
+      </div>
+      <p style={{ color: "var(--text-muted)", fontSize: "0.88rem", lineHeight: 1.6, margin: "0.6rem 0 1rem" }}>
+        {f.description} Images and catalog are not available yet.
+      </p>
+      <div className="mono" style={{ fontSize: "0.78rem", color: "var(--text-dim)", display: "grid", gap: 6 }}>
+        {f.program && <div>Program&nbsp;<span style={{ color: "var(--text)" }}>{f.program}</span></div>}
+        {f.area_planned_arcmin2 != null && <div>Area&nbsp;&nbsp;&nbsp;&nbsp;<span style={{ color: "var(--text)" }}>≈{fmtArea(f.area_planned_arcmin2)} planned</span></div>}
+        {fmtCentre(f) && <div>Centre&nbsp;&nbsp;<span style={{ color: "var(--text)" }}>{fmtCentre(f)}</span></div>}
+        {(f.bands ?? []).length > 0 &&
+          <div>Bands&nbsp;&nbsp;&nbsp;{f.bands.map(b => <span key={b} style={{ color: "var(--text)", marginRight: 10 }}>{b}</span>)}</div>}
+      </div>
+    </div>
+  );
+}
+
 export default function RomanOverview() {
   const known = new Set(SEARCH_FIELDS.map(s => s.field));
   const fields = ROMAN_FIELDS.filter(f => known.has(f.field));
@@ -62,6 +96,7 @@ export default function RomanOverview() {
         detection, photometry and photometric-redshift pipeline as the JWST catalogs.
       </p>
       {fields.map(f => <FieldCard key={f.field} f={f} />)}
+      {ROMAN_UPCOMING.map(f => <UpcomingCard key={f.field} f={f} />)}
     </main>
   );
 }

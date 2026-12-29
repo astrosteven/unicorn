@@ -12,7 +12,12 @@ export type RomanField = {
   program?: string;
   order?: number;
   version: string;          // "0.1"
-  status?: string;          // "live"
+  status?: string;          // "live" | "soon" (coming soon: overview tile only — no search/map/data yet)
+  area_planned_arcmin2?: number;    // "soon" fields: planned area (union of the L2 exposures)
+  area_footprint_arcmin2?: number;  // live fields: full observed footprint, when bigger than the released area
+  centre_ra?: number;       // deg, overview tile
+  centre_dec?: number;
+  expected?: string;        // "soon" fields: rough availability, e.g. "January 2027"
   nobj?: number;
   area_arcmin2?: number;
   tiles?: string[];         // sky cells
@@ -80,6 +85,10 @@ export const ROMAN_FIELDS: RomanField[] = ALL
   .filter(f => (f.status ?? "live") === "live")
   .sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
   .map(resolveRelease);
+/** Fields being reduced but not yet released (manifest status "soon"): overview tiles only. */
+export const ROMAN_UPCOMING: RomanField[] = ALL
+  .filter(f => f.status === "soon")
+  .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
 /** Live fields with more than one live release (they get a release drop-down). */
 export const ROMAN_MULTI_RELEASE: RomanField[] = ROMAN_FIELDS.filter(f => romanReleases(f).length > 1);
 
