@@ -466,6 +466,9 @@ export async function loadField(fc: FieldConfig): Promise<{ idx: FieldIndex; zg:
     // Corral fallback if the site copy is missing (e.g. mid version-bump).
     // (indexUrls: bundle or the manifest's off-bundle URL first, then Corral; ?data= alone.)
     const [idx, zg] = await Promise.all([fetchIndexFile(fc, "search"), fetchIndexFile(fc, "zgrid")]);
+    // Table rows and `field = …` queries read idx.field: take it from the site's field config, not the file
+    // (a renamed copy, e.g. Roman NEP v0.1 → Draco, may still say the old name inside).
+    idx.field = fc.field;
     // Roman indexes (v0.1) carry m277/m444 as all-null (no F277W/F444W). Fill those two columns
     // from the reference bands' Kron fluxes (nJy → AB, ZP 31.4) so the table, sort and m158/m184
     // queries work. No-op once webprep writes them itself.
