@@ -5,7 +5,8 @@
 // re-stretches every cell INSTANTLY with no refetch — the raw Float32 pixels stay in state,
 // so moving the slider just repaints the canvases. On any error (endpoint down / unsupported
 // field / not signed in) we fall back to the existing pre-baked <StampMontage> PNG.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { computeBreaks, curvePath, type BreakPz, type BandBreak } from "@/lib/lyaBreak";
 import { fetchStamp, type StampResult } from "@/lib/photometry";
 import { fetchFitsglStamp, fitsglStampAvailable } from "@/lib/fitsglStamp";
 import { StampMontage } from "@/app/data/_card/objectCard";
@@ -20,6 +21,9 @@ const CELL_PX = 96;
 const STRETCH_KEY = "unicorn_stampStretch";
 const DEFAULT_K = 2.5;
 const K_MIN = 1, K_MAX = 12;
+// Lyα-break markers (Inspect page only): P(z) curves + edge ticks; on/off persisted.
+const BREAK_KEY = "unicorn_stampBreakMarks";
+const BREAK_ORANGE = "#ff6a00", BREAK_BLUE = "#1f6fe0";
 
 function loadK(): number {
   if (typeof window === "undefined") return DEFAULT_K;
@@ -29,11 +33,13 @@ function loadK(): number {
 }
 
 export function LiveStampMontage({
-  field, ra, dec, bands, fallbackUrl, aperSNR,
+  field, ra, dec, bands, fallbackUrl, aperSNR, breakPz,
 }: { field: string; ra: number; dec: number; bands?: string[]; fallbackUrl?: string;
   /** Per-band 0.2" native-aperture S/N (flux_aper_native / fluxerr_aper_empirical), keyed by
    *  lowercase band — shown under each cell so the detection significance sits with the cutout. */
-  aperSNR?: Record<string, number> }) {
+  aperSNR?: Record<string, number>;
+  /** Object's P(z) + z_a → Lyα-break markers on each stamp (see lib/lyaBreak.ts). */
+  breakPz?: BreakPz }) {
   const [stamp, setStamp] = useState<StampResult | null>(null);
   const [failed, setFailed] = useState(false);
   const [k, setK] = useState<number>(DEFAULT_K);
@@ -41,6 +47,13 @@ export function LiveStampMontage({
 
   // Read the persisted hardness on mount (client-only; avoids SSR localStorage access).
   useEffect(() => { setK(loadK()); }, []);
+  const [showBreak, setShowBreak] = useState(true);
+  useEffect(() => { try { setShowBreak(window.localStorage.getItem(BREAK_KEY) !== "0"); } catch { /* */ } }, []);
+  const onBreak = (v: boolean) => { setShowBreak(v); try { window.localStorage.setItem(BREAK_KEY, v ? "1" : "0"); } catch { /* */ } };
+  const shownBands = stamp ? stamp.bands.map(b => b.band).join(",") : "";
+  const breaks = useMemo(
+    () => (breakPz && shownBands ? computeBreaks(shownBands.split(","), breakPz) : null),
+    [breakPz, shownBands]);
 
   // Fetch raw pixels whenever the object changes. Cached in the fetchStamp module cache, so
   // a precached (or re-opened) object resolves instantly. Errors OR a >20s stall → PNG fallback
@@ -88,7 +101,14 @@ export function LiveStampMontage({
         <div style={{ fontSize: "0.7rem", color: "var(--text-dim)", fontFamily: "'Space Mono', monospace" }}>
           CUTOUTS <span style={{ color: "var(--text-dim)" }}>(SCI · sky-subtracted · dark = flux · each ≈{(stamp?.arcsec ?? 1.5).toFixed(1)}″×{(stamp?.arcsec ?? 1.5).toFixed(1)}″)</span>
         </div>
-        <label className="mono" style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.68rem", color: "var(--text-muted)", marginLeft: "auto" }}>
+        {breakPz && (
+          <label className="mono" title="P(z) along each stamp (filter blue edge → red edge): orange = high-z part placed by its Lyα break, blue = low-z part placed by its Balmer/4000 Å break. Ticks = break at z_a; orange frame = band fully blueward of it."
+            style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "0.68rem", color: "var(--text-muted)", marginLeft: "auto", cursor: "pointer" }}>
+            <input type="checkbox" checked={showBreak} onChange={e => onBreak(e.target.checked)} />
+            <span style={{ color: BREAK_ORANGE }}>Lyα</span>/<span style={{ color: "#5c9cff" }}>Balmer</span> break
+          </label>
+        )}
+        <label className="mono" style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.68rem", color: "var(--text-muted)", marginLeft: breakPz ? undefined : "auto" }}>
           stretch
           <input type="range" min={K_MIN} max={K_MAX} step={0.25} value={k}
             onChange={e => onK(Number(e.target.value))} style={{ width: "120px" }} />
@@ -118,7 +138,7 @@ export function LiveStampMontage({
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
               {stamp.bands.map(b => (
                 <StampCell key={b.band} band={b.band} w={b.w} h={b.h} noise={b.noise} pixels={b.pixels} k={k}
-                  snr={aperSNR?.[b.band.toLowerCase()]} />
+                  snr={aperSNR?.[b.band.toLowerCase()]} brk={showBreak ? breaks?.[b.band] : undefined} />
               ))}
             </div>
             {stamp.errors && stamp.errors.length > 0 && (
@@ -138,8 +158,8 @@ export function LiveStampMontage({
 // the w×h float patch into an ImageData at native resolution, then upscales nearest-neighbor
 // (imageSmoothingEnabled=false) to CELL_PX. Re-runs whenever k (the slider) changes.
 function StampCell({
-  band, w, h, noise, pixels, k, snr,
-}: { band: string; w: number; h: number; noise: number; pixels: Float32Array; k: number; snr?: number }) {
+  band, w, h, noise, pixels, k, snr, brk,
+}: { band: string; w: number; h: number; noise: number; pixels: Float32Array; k: number; snr?: number; brk?: BandBreak }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -185,16 +205,38 @@ function StampCell({
   return (
     <div style={{ textAlign: "center" }}>
       <div className="mono" style={{ fontSize: "0.62rem", color: "var(--text-muted)", marginBottom: "2px", whiteSpace: "nowrap" }}>{band}</div>
-      <canvas
-        ref={canvasRef}
-        style={{ width: `${CELL_PX}px`, height: `${CELL_PX}px`, background: "#fff", border: "1px solid var(--border)", borderRadius: "4px", display: "block", imageRendering: "pixelated" }}
-      />
+      <div style={{ position: "relative", width: `${CELL_PX + 2}px`, height: `${CELL_PX + 2}px`, margin: "0 auto",
+        outline: brk?.dropped ? `2px solid ${BREAK_ORANGE}` : undefined, outlineOffset: "1px", borderRadius: "4px" }}>
+        <canvas
+          ref={canvasRef}
+          style={{ width: `${CELL_PX}px`, height: `${CELL_PX}px`, background: "#fff", border: "1px solid var(--border)", borderRadius: "4px", display: "block", imageRendering: "pixelated" }}
+        />
+        {brk && (
+          <svg width={CELL_PX} height={CELL_PX} viewBox={`0 0 ${CELL_PX} ${CELL_PX}`} aria-hidden="true"
+            style={{ position: "absolute", left: 1, top: 1, pointerEvents: "none" }}>
+            {curvePath(brk.lo, CELL_PX, 28) && <path d={curvePath(brk.lo, CELL_PX, 28)} fill="rgba(60,140,255,0.30)" stroke={BREAK_BLUE} strokeWidth={1.5} />}
+            {curvePath(brk.ly, CELL_PX, 28) && <path d={curvePath(brk.ly, CELL_PX, 28)} fill="rgba(255,106,0,0.30)" stroke={BREAK_ORANGE} strokeWidth={1.5} />}
+            {brk.tick != null && (() => { const x = brk.tick * CELL_PX; return (<>
+              <polygon points={`${x - 6},0 ${x + 6},0 ${x},10`} fill={BREAK_ORANGE} />
+              <polygon points={`${x - 6},${CELL_PX} ${x + 6},${CELL_PX} ${x},${CELL_PX - 10}`} fill={BREAK_ORANGE} />
+            </>); })()}
+          </svg>
+        )}
+      </div>
       {/* 0.2" native-aperture S/N (native flux / empirical err) — muted; amber when a non-detection (<3σ). */}
       {snr != null && Number.isFinite(snr) && (
         <div className="mono" title="0.2″-aperture S/N (native flux / empirical error)"
           style={{ fontSize: "0.58rem", marginTop: "2px", whiteSpace: "nowrap",
             color: snr >= 3 ? "var(--text-muted)" : "var(--amber)" }}>
           S/N {snr.toFixed(1)}
+        </div>
+      )}
+      {brk && (brk.pLy >= 0.01 || brk.pLo >= 0.01) && (
+        <div className="mono" title="Share of P(z) that puts the Lyα (orange) / Balmer-4000 Å (blue) break inside this filter"
+          style={{ fontSize: "0.56rem", whiteSpace: "nowrap" }}>
+          {brk.pLy >= 0.01 && <span style={{ color: "#ff9d5c" }}>Lyα {brk.pLy.toFixed(2)}</span>}
+          {brk.pLy >= 0.01 && brk.pLo >= 0.01 && " "}
+          {brk.pLo >= 0.01 && <span style={{ color: "#7fb8ff" }}>4k {brk.pLo.toFixed(2)}</span>}
         </div>
       )}
     </div>

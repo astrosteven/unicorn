@@ -1,0 +1,21 @@
+{
+ "w": 488,
+ "h": 509,
+ "crval": [
+  215.0246677157645,
+  52.8529964598156
+ ],
+ "crpix": [
+  245.4910697153658,
+  255.97766365674573
+ ],
+ "cdelt": [
+  -0.000982582899489799,
+  0.000982582899489799
+ ],
+ "ntier": 4,
+ "source": [
+  "EGS/NE/data/egs-ne_smalldepthmask_v1.0.fits",
+  "EGS/SW/data/egs-sw_smalldepthmask_v1.0.fits"
+ ]
+}

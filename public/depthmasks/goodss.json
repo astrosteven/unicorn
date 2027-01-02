@@ -1,0 +1,23 @@
+{
+ "w": 505,
+ "h": 466,
+ "crval": [
+  53.10171565363228,
+  -27.843422141696394
+ ],
+ "crpix": [
+  289.41206373178983,
+  234.9121595839225
+ ],
+ "cdelt": [
+  -0.0008333333333333334,
+  0.0008333333333333334
+ ],
+ "ntier": 5,
+ "source": [
+  "GOODSS_CAMPFIRE/EAST/data/goodss-east_smalldepthmask_v1.0.fits",
+  "GOODSS_CAMPFIRE/NORTH/data/goodss-north_smalldepthmask_v1.0.fits",
+  "GOODSS_CAMPFIRE/SOUTH/data/goodss-south_smalldepthmask_v1.0.fits",
+  "GOODSS_CAMPFIRE/WEST/data/goodss-west_smalldepthmask_v1.0.fits"
+ ]
+}

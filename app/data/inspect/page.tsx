@@ -21,6 +21,7 @@ import { LabelQuick, useLabelsTick } from "@/app/data/_card/LabelControls";
 import { useProfile } from "@/lib/roles";
 import { precacheStamp } from "@/lib/fitsglStamp";
 import { LiveStampMontage } from "@/app/data/inspect/LiveStampMontage";
+import { FieldLocator } from "@/app/data/inspect/FieldLocator";
 
 // On-the-fly WebGL color cutout (client-only), same as the card uses.
 import { FITSGL_BASE } from "@/app/data/_card/FitsglCutout";
@@ -619,6 +620,9 @@ export function InspectCard({ src }: { src: SourceResult }) {
   const pzNorm = normalize(src.pzArr, src.zgrid) ?? src.pzArr;
   const pzLowzNorm = normalize(src.pzArrLowz, src.zgridLowz);
   const ra = src.row["RA"], dec = src.row["DEC"];
+  // Full P(z) + z_a → Lyα/Balmer break markers on the stamps (memoised so the montage doesn't recompute).
+  const breakPz = useMemo(() => (src.zgrid?.length && src.pzArr?.length === src.zgrid.length
+    ? { zgrid: src.zgrid, pz: src.pzArr, za } : undefined), [src.zgrid, src.pzArr, za]);
   const fails = src.selected === 0 && src.selFail
     ? [src.selFail.det ? "detection" : null, src.selFail.pix ? "image" : null,
        src.selFail.z ? (src.selFail.zsub.length ? `photo-z (${src.selFail.zsub.join(", ")})` : "photo-z") : null].filter(Boolean)
@@ -699,9 +703,14 @@ export function InspectCard({ src }: { src: SourceResult }) {
             <FitsglCutout field={(src.field ?? "").toUpperCase()} ra={Number(ra)} dec={Number(dec)} fovArcsec={INSPECT_FOV} trilogy={INSPECT_TRILOGY} sources={overlaySources} onSourceClick={setPopupId} />
           </div>
         )}
+        {ra != null && dec != null && fc && Number.isFinite(Number(ra)) && (
+          <div style={{ flexShrink: 0 }}>
+            <FieldLocator prefix={fc.prefix} field={src.field ?? fc.field} ra={Number(ra)} dec={Number(dec)} tier={src.row["DEPTHTIER"]} />
+          </div>
+        )}
       </div>
       {ra != null && dec != null && Number.isFinite(Number(ra)) && Number.isFinite(Number(dec)) && (
-        <LiveStampMontage field={src.field} ra={Number(ra)} dec={Number(dec)} bands={INSPECT_STAMP_BANDS} fallbackUrl={src.stampUrl} aperSNR={src.aperSNR} />
+        <LiveStampMontage field={src.field} ra={Number(ra)} dec={Number(dec)} bands={INSPECT_STAMP_BANDS} fallbackUrl={src.stampUrl} aperSNR={src.aperSNR} breakPz={breakPz} />
       )}
       {popupId != null && (
         <div onClick={() => setPopupId(null)}

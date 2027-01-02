@@ -1,0 +1,39 @@
+{
+ "w": 494,
+ "h": 509,
+ "crval": [
+  150.13439570248238,
+  2.202809819283503
+ ],
+ "crpix": [
+  248.77742781823017,
+  256.0002993522509
+ ],
+ "cdelt": [
+  -0.0019782818601238802,
+  0.0019782818601238802
+ ],
+ "ntier": 5,
+ "source": [
+  "COSMOS/A1/data/cosmos-a1_smalldepthmask_v1.0.fits",
+  "COSMOS/A10/data/cosmos-a10_smalldepthmask_v1.0.fits",
+  "COSMOS/A2/data/cosmos-a2_smalldepthmask_v1.0.fits",
+  "COSMOS/A3/data/cosmos-a3_smalldepthmask_v1.0.fits",
+  "COSMOS/A4/data/cosmos-a4_smalldepthmask_v1.0.fits",
+  "COSMOS/A5/data/cosmos-a5_smalldepthmask_v1.0.fits",
+  "COSMOS/A6/data/cosmos-a6_smalldepthmask_v1.0.fits",
+  "COSMOS/A7/data/cosmos-a7_smalldepthmask_v1.0.fits",
+  "COSMOS/A8/data/cosmos-a8_smalldepthmask_v1.0.fits",
+  "COSMOS/A9/data/cosmos-a9_smalldepthmask_v1.0.fits",
+  "COSMOS/B1/data/cosmos-b1_smalldepthmask_v1.0.fits",
+  "COSMOS/B10/data/cosmos-b10_smalldepthmask_v1.0.fits",
+  "COSMOS/B2/data/cosmos-b2_smalldepthmask_v1.0.fits",
+  "COSMOS/B3/data/cosmos-b3_smalldepthmask_v1.0.fits",
+  "COSMOS/B4/data/cosmos-b4_smalldepthmask_v1.0.fits",
+  "COSMOS/B5/data/cosmos-b5_smalldepthmask_v1.0.fits",
+  "COSMOS/B6/data/cosmos-b6_smalldepthmask_v1.0.fits",
+  "COSMOS/B7/data/cosmos-b7_smalldepthmask_v1.0.fits",
+  "COSMOS/B8/data/cosmos-b8_smalldepthmask_v1.0.fits",
+  "COSMOS/B9/data/cosmos-b9_smalldepthmask_v1.0.fits"
+ ]
+}
