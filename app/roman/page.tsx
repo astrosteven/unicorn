@@ -25,6 +25,24 @@ function FieldCard({ f }: { f: RomanField }) {
         }}>v{f.version}{f.nobj != null && <> · {f.nobj.toLocaleString()} sources</>}</span>
       </div>
       {romanReleases(f).length > 1 && <div style={{ marginTop: "0.5rem" }}><RomanReleaseSelect f={f} /></div>}
+      {f.next_release && (() => {
+        const n = f.next_release!, cur = f.area_arcmin2 ?? 0;
+        const x = n.area_planned_arcmin2 && cur > 0 ? n.area_planned_arcmin2 / cur : null;
+        return (
+          <div style={{ marginTop: "0.7rem", padding: "0.6rem 0.8rem", border: `1px dashed ${ROMAN_PURPLE}`, borderRadius: 8, background: "rgba(157,107,255,0.08)" }}>
+            <div className="mono" style={{ fontSize: "0.8rem", color: ROMAN_PURPLE, fontWeight: 700 }}>
+              v{n.version} coming soon{n.expected && <> · {n.expected}</>}
+              {x != null && x >= 1.5 && <> · ~{x >= 10 ? Math.round(x) : x.toFixed(1)}× the area of v{f.version}</>}
+            </div>
+            <div className="mono" style={{ fontSize: "0.74rem", color: "var(--text-muted)", marginTop: 4, lineHeight: 1.5 }}>
+              {n.area_planned_arcmin2 != null && <>≈{fmtArea(n.area_planned_arcmin2)}</>}
+              {n.ncells != null && <>{n.area_planned_arcmin2 != null ? ", " : ""}{n.ncells} sky cells</>}
+              {n.bands?.length ? <>{(n.area_planned_arcmin2 != null || n.ncells != null) ? " · " : ""}{n.bands.join(" ")}</> : null}
+              {n.note && <div style={{ marginTop: 2 }}>{n.note}</div>}
+            </div>
+          </div>
+        );
+      })()}
       <p style={{ color: "var(--text-muted)", fontSize: "0.88rem", lineHeight: 1.6, margin: "0.6rem 0 1rem" }}>
         {f.description}
         {(() => { const n = romanReleases(f).find(r => r.version === f.version)?.notes; return n ? <> {n}</> : null; })()}

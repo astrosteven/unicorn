@@ -32,6 +32,8 @@ export type RomanField = {
   label?: string;           // short release text for the release drop-down
   notes?: string;           // longer release note (overview card)
   releases?: RomanRelease[];
+  /** A bigger release being reduced (live fields): shown as a "coming soon" banner on the overview tile. */
+  next_release?: { version: string; expected?: string; area_planned_arcmin2?: number; ncells?: number; bands?: string[]; note?: string };
 };
 
 // Manifest schema 2 (2026-12-12): a field may list several releases. Each entry carries the per-release
